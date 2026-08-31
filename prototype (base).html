@@ -1,0 +1,2810 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Farmland Survival — Rules-first (Single-file)</title>
+<style>
+  :root{--bg:#0f1724;--panel:#07102a;--muted:#9ca3af;--accent:#9ae6b4}
+  body{font-family:Inter, system-ui, Arial; background:linear-gradient(180deg,#04203a,#07102a);color:#e6eef6;margin:0;padding:12px;min-height:100vh}
+  
+  /* Main Menu Styles */
+  .main-menu {display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:90vh;gap:24px;}
+  .main-menu h1 {font-size:32px;margin:0 0 8px;color:var(--accent);text-align:center;}
+  .main-menu .subtitle {font-size:16px;color:var(--muted);margin-bottom:32px;text-align:center;max-width:600px;line-height:1.5;}
+  .menu-container {background:linear-gradient(180deg,var(--panel),#062033);padding:32px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,0.8);width:100%;max-width:500px;}
+  .menu-step {display:none;flex-direction:column;gap:20px;}
+  .menu-step.active {display:flex;}
+  .step-title {font-size:20px;font-weight:bold;margin-bottom:8px;color:#e6eef6;}
+  .step-description {font-size:14px;color:var(--muted);margin-bottom:16px;}
+  .option-group {display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;}
+  .menu-btn {background:#0a3a3a;border:1px solid rgba(255,255,255,.04);color:#dff3e6;padding:12px 16px;border-radius:8px;cursor:pointer;flex:1;min-width:120px;font-size:14px;transition:all 0.2s;}
+  .menu-btn:hover {background:#1a5a30;transform:translateY(-2px);}
+  .menu-btn.selected {background:var(--accent);color:#042022;}
+  .menu-btn.disabled {opacity:0.5;cursor:not-allowed;}
+  .input-group {margin-bottom:16px;}
+  .input-label {display:block;margin-bottom:8px;font-size:14px;color:#e6eef6;}
+  .player-input {display:flex;align-items:center;gap:12px;margin-bottom:12px;}
+  .player-input input {flex:1;padding:10px 12px;background:#071a1a;border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:#e6eef6;font-size:14px;}
+  .player-input .player-number {background:var(--accent);color:#042022;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:12px;}
+  .menu-controls {display:flex;gap:12px;margin-top:24px;}
+  .menu-controls .menu-btn {flex:none;padding:10px 20px;}
+  .menu-controls .secondary {background:#071a1a;}
+  .menu-controls .secondary:hover {background:#0a2a2a;}
+  .game-container {display:none;}
+  .game-title {font-size:20px;margin:0 0 16px;color:var(--accent);}
+  
+  /* Game styles (existing) */
+  h1{margin:0 0 10px;font-size:18px}
+  .layout{display:grid;grid-template-columns:1fr 420px;gap:12px}
+  .main-area{display:flex;flex-direction:column;gap:12px}
+  .panel{background:linear-gradient(180deg,var(--panel),#062033);padding:12px;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.6)}
+  .players{display:flex;flex-direction:column;gap:8px}
+  .player{padding:8px;border-radius:8px;background:linear-gradient(180deg,#082a2a,#052021)}
+  .player.active{outline:2px solid var(--accent)}
+  .grid{display:grid;gap:6px;justify-content:center;margin-bottom:12px}
+  .grid-5x5 {grid-template-columns:repeat(5,72px);}
+  .grid-4x4 {grid-template-columns:repeat(4,72px);}
+  .cell{width:72px;height:72px;border-radius:6px;background:linear-gradient(180deg,#0b2b10,#063018);display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:11px;position:relative;cursor:pointer;transition:all 0.2s}
+  .cell.empty{background:linear-gradient(180deg,#052630,#04241f)}
+  .cell.highlight{outline:3px solid rgba(154,230,180,.6)}
+  .cell.hover-highlight{background:linear-gradient(180deg,#1a5a30,#0a4018)!important;transform:scale(1.05)}
+  .cell.defended{outline:3px solid #9ae6b4;box-shadow:0 0 10px rgba(154,230,180,0.3)}
+  .cell.defense-life::after{content:'';position:absolute;top:2px;right:2px;width:12px;height:12px;background:#ff6b6b;border-radius:50%;font-size:8px;display:flex;align-items:center;justify-content:center;color:white}
+  .cell.defense-life[data-life="1"]::after{content:'1'}
+  .cell.defense-life[data-life="2"]::after{content:'2'}
+  .cell.defense-life[data-life="3"]::after{content:'3'}
+  .cell.defense-life[data-life="4"]::after{content:'4'}
+  .controls{display:flex;flex-wrap:wrap;gap:6px}
+  button{background:#0a3a3a;border:1px solid rgba(255,255,255,.04);color:#dff3e6;padding:6px 8px;border-radius:6px;cursor:pointer}
+  button.disabled{opacity:.4;pointer-events:none;background:#052525}
+  button.selected{background:#1a5a30}
+  .small{padding:4px 6px;font-size:12px}
+  .kv{display:flex;gap:6px;align-items:center}
+  .log{height:520px;overflow:auto;background:linear-gradient(180deg,#061826,#041219);padding:8px;border-radius:6px;font-size:13px}
+  .phaseTabs{display:flex;gap:8px;margin-bottom:8px}
+  .phaseTabs button{padding:8px 10px;border-radius:8px}
+  .phaseTabs button.active{background:var(--accent);color:#042022}
+  .phaseTabs button.hidden{display:none}
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:1000}
+  .modal{background:#062b2b;padding:12px;border-radius:8px;min-width:360px;color:#e6eef6}
+  .actionsBlock{margin-top:8px;padding:8px;border-radius:6px;background:#071a1a}
+  .groupTitle{font-size:12px;color:var(--muted);margin-bottom:6px}
+  .note{font-size:12px;color:var(--muted);margin-top:6px}
+  .middle-section{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .sectionTitle{font-weight:bold;margin-bottom:8px}
+  .player-actions-header{display:flex;justify-content:space-between;align-items:flex-start}
+  .player-resources{font-size:12px;margin-top:6px;background:#071a1a;padding:6px;border-radius:4px}
+  .rules-modal{max-width:600px;max-height:80vh;overflow-y:auto}
+  .rules-content{padding:12px}
+  .rules-section{margin-bottom:16px}
+  .rules-section h3{margin:0 0 8px;color:var(--accent);font-size:14px}
+  .rules-section ul{margin:0;padding-left:16px}
+  .rules-section li{margin-bottom:4px;font-size:13px}
+  .rules-section p{margin:6px 0;font-size:13px}
+  .header-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+  .resource-category{margin-bottom:4px}
+  .resource-line{display:flex;gap:8px;margin-bottom:2px;font-size:11px}
+  .resource-item{display:flex;align-items:center;gap:2px}
+  .resource-label{color:var(--muted)}
+  .resource-value{color:#e6eef6;font-weight:bold}
+  
+  /* ADDED: Player colors */
+  .cell.player-1 { background: linear-gradient(180deg, #0b2b10, #063018); }
+  .cell.player-2 { background: linear-gradient(180deg, #2b0b2b, #180630); }
+  .cell.player-3 { background: linear-gradient(180deg, #2b2b0b, #303006); }
+  .cell.player-4 { background: linear-gradient(180deg, #191970, #191970); }
+  
+  /* ADDED: Hover effects for all cells */
+  .cell:hover {
+    outline: 2px solid rgba(255, 255, 255, 0.3);
+    transform: scale(1.02);
+    transition: all 0.2s;
+    z-index: 1;
+  }
+  
+  /* ADDED: Hover effect for empty cells */
+  .cell.empty:hover {
+    background: linear-gradient(180deg, #1a3a40, #0a2a30) !important;
+  }
+  
+  /* ADDED: Hover effect for player-owned cells */
+  .cell.player-owned:hover {
+    filter: brightness(1.2);
+  }
+  
+  /* ADDED: Placement selection highlight */
+  .cell.selected-for-placement {
+    outline: 3px solid #ffcc00 !important;
+    box-shadow: 0 0 15px rgba(255, 204, 0, 0.5) !important;
+    transform: scale(1.05);
+    z-index: 2;
+  }
+  
+  /* ADDED: Player-specific hover colors for empty cells during placement */
+  .grid.placement-player-1 .cell.empty:hover { background: linear-gradient(180deg, #1a5a30, #0a4018) !important; }
+  .grid.placement-player-2 .cell.empty:hover { background: linear-gradient(180deg, #5a1a5a, #401840) !important; }
+  .grid.placement-player-3 .cell.empty:hover { background: linear-gradient(180deg, #5a5a1a, #404018) !important; }
+  .grid.placement-player-4 .cell.empty:hover { background: linear-gradient(180deg, #1a5a5a, #184040) !important; }
+  
+  /* ADDED: Cultivate available hover effect */
+  .cell.cultivate-available:hover {
+    background: linear-gradient(180deg, #2a7a3a, #1a5a2a) !important;
+    outline: 2px solid #9ae6b4 !important;
+  }
+  
+  /* ADDED: Defense placement hover effect */
+  .cell.highlight:hover {
+    background: linear-gradient(180deg, #3a2a7a, #2a1a5a) !important;
+    outline: 2px solid #b49ae6 !important;
+  }
+  
+  /* ADDED: Event preview hover effect */
+  .cell.hover-highlight:hover {
+    background: linear-gradient(180deg, #3a7a2a, #2a5a1a) !important;
+    outline: 2px solid #e6b49a !important;
+  }
+  
+  /* ADDED: Winner popup styles */
+  .winner-modal {
+    max-width: 500px;
+    text-align: center;
+  }
+  .winner-icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+  }
+  .winner-name {
+    font-size: 24px;
+    color: #ffcc00;
+    margin: 16px 0;
+    font-weight: bold;
+  }
+  .winner-score {
+    font-size: 18px;
+    margin-bottom: 8px;
+  }
+  .scoreboard {
+    margin: 20px 0;
+    padding: 12px;
+    background: #071a1a;
+    border-radius: 8px;
+    text-align: left;
+  }
+  .scoreboard-item {
+    display: flex;
+    justify-content: space-between;
+    margin: 8px 0;
+    padding: 6px 8px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 4px;
+  }
+  .scoreboard-item.winner {
+    background: rgba(255, 204, 0, 0.1);
+    border-left: 3px solid #ffcc00;
+  }
+  .scoreboard-rank {
+    width: 30px;
+    text-align: center;
+    font-weight: bold;
+  }
+  .new-match-btn {
+    background: linear-gradient(180deg, #1a5a30, #0a4018);
+    border: none;
+    color: white;
+    padding: 12px 24px;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    margin-top: 16px;
+    transition: all 0.2s;
+  }
+  .new-match-btn:hover {
+    background: linear-gradient(180deg, #2a7a3a, #1a5a2a);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  }
+</style>
+</head>
+<body>
+  <!-- Main Menu -->
+  <div class="main-menu" id="mainMenu">
+    <div style="text-align:center">
+      <h1>🌾 Green Harvest</h1>
+      <div class="subtitle">A strategic farming game where you compete to grow crops, build defenses, and survive natural events. Can you thrive for 10 rounds?</div>
+    </div>
+    
+    <div class="menu-container">
+      <!-- Step 1: Select Players -->
+      <div class="menu-step active" id="step1">
+        <div class="step-title">Select Number of Players</div>
+        <div class="step-description">Choose how many players will participate in the game (2-4 players)</div>
+        <div class="option-group">
+          <button class="menu-btn" data-players="2">2 Players</button>
+          <button class="menu-btn" data-players="3">3 Players</button>
+          <button class="menu-btn" data-players="4">4 Players</button>
+        </div>
+        <div class="menu-controls">
+          <button class="menu-btn" onclick="nextStep()">Next</button>
+        </div>
+      </div>
+      
+      <!-- Step 2: Select Difficulty -->
+      <div class="menu-step" id="step2">
+        <div class="step-title">Select Difficulty Level</div>
+        <div class="step-description">Choose the game difficulty. Advanced mode has a smaller grid for more intense competition!</div>
+        <div class="option-group">
+          <button class="menu-btn" data-difficulty="normal">
+            <div style="font-weight:bold">Beginner</div>
+            <div style="font-size:12px;opacity:0.8">5×5 Grid</div>
+          </button>
+          <button class="menu-btn" data-difficulty="hard">
+            <div style="font-weight:bold">Advanced</div>
+            <div style="font-size:12px;opacity:0.8">4×4 Grid</div>
+          </button>
+        </div>
+        <div class="menu-controls">
+          <button class="menu-btn secondary" onclick="prevStep()">Back</button>
+          <button class="menu-btn" onclick="nextStep()">Next</button>
+        </div>
+      </div>
+      
+      <!-- Step 3: Enter Player Names -->
+      <div class="menu-step" id="step3">
+        <div class="step-title">Enter Player Names</div>
+        <div class="step-description">Enter names for each player. You can use default names or customize them.</div>
+        <div id="playerNameInputs"></div>
+        <div class="menu-controls">
+          <button class="menu-btn secondary" onclick="prevStep()">Back</button>
+          <button class="menu-btn" onclick="startGame()">Start Game</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Interface (hidden initially) -->
+  <div class="game-container" id="gameContainer">
+    <div class="header-row">
+      <h1 id="gameTitle">Farmland Survival</h1>
+      <button id="btnRules" class="small">📖 Rules Book</button>
+    </div>
+
+    <div class="phaseTabs" id="phaseTabs">
+      <button id="tabDraw">Draw Phase</button>
+      <button id="tabAction">Action Phase</button>
+      <button id="tabEvent" class="hidden">Event Phase</button>
+      <button id="tabFeeding" class="hidden">Feeding Phase</button>
+    </div>
+
+    <div class="layout">
+      <div class="main-area">
+        <!-- Top: Grid Board -->
+        <div class="panel">
+          <div style="margin-bottom:8px;text-align:center"><strong id="gridTitle">5×5 Grid Board (clickable)</strong></div>
+          <div class="grid" id="board"></div>
+        </div>
+
+        <!-- Middle: Two columns for Shared Pool & Player Actions -->
+        <div class="middle-section">
+          <!-- Left: Shared Pool & Non-Manpower Actions -->
+          <div class="panel">
+            <div class="sectionTitle">Shared Pool & Non-Manpower Actions</div>
+            
+            <div style="margin-top:8px" class="kv"><strong>Shared Pool</strong></div>
+            <div style="margin-top:8px" id="sharedButtons" class="controls"></div>
+            
+            <div style="margin-top:12px" class="kv">
+              <div><strong>Phase:</strong></div>
+              <div id="phase" style="margin-left:8px">Placement</div>
+            </div>
+            <div style="margin-top:6px" class="kv">
+              <div><strong>Turn:</strong></div>
+              <div id="turnInfo" style="margin-left:8px">-</div>
+            </div>
+            
+            <hr style="border:none;border-top:1px solid rgba(255,255,255,.04);margin:12px 0">
+            
+            <div class="sectionTitle" style="font-size:14px">Non-Manpower Actions</div>
+            <div class="actionsBlock" id="nonManpowerActions">
+              <div class="groupTitle">Draw Phase only</div>
+              <div style="display:flex;gap:8px;align-items:center">
+                <button id="btnDraw" class="small">Draw 2 resources</button>
+                <div id="drawTakenInfo" class="note"></div>
+              </div>
+
+              <div class="groupTitle" style="margin-top:8px">Always available (no manpower)</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+                <button id="btnExchangeEnergy" class="small">Spend 2 energy → +1 permanent manpower</button>
+                <button id="btnBuyTech" class="small">Spend 3 energy → random tech</button>
+              </div>
+
+              <div class="note" style="margin-top:8px">
+                Shared pool starts at 1 in Round 1. If nobody claims a resource it accumulates +1 each round (Normal) or +2 each round (Hard).
+                When any player takes a shared resource it resets to 0. Each shared resource may only be claimed once per round.
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Player Actions -->
+          <div class="panel">
+            <div class="player-actions-header">
+              <div>
+                <div class="sectionTitle">Player Actions (require manpower)</div>
+                <div style="font-size:12px;color:var(--muted)">Current player acts until End Turn (Option A).</div>
+              </div>
+              <div style="text-align:right">
+                <div id="manpowerDisplay">Manpower: -</div>
+              </div>
+            </div>
+            
+            <div class="player-resources" id="playerResources"></div>
+
+            <div class="actionsBlock" id="manpowerActions">
+              <div class="groupTitle">Requires 1 manpower each</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px" id="actionButtons"></div>
+              <div style="margin-top:12px">
+                <button id="btnEndTurn" class="small">End Turn</button>
+                <button id="btnCancelSelect" class="small" style="display:none;margin-left:6px">Cancel Selection</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Sidebar: Players List & Log -->
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <div>Players</div>
+            <div>Round <span id="round">1</span>/10</div>
+          </div>
+          <div class="players" id="players"></div>
+        </div>
+
+        <div class="panel" style="flex:1">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <div><strong>Action / Event Log</strong></div>
+            <div>
+              <button id="btnClearLog" class="small">Clear</button>
+            </div>
+          </div>
+          <div class="log" id="log"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- modal overlay used for placement and event targeting -->
+    <div id="overlay" style="display:none" class="overlay">
+      <div class="modal" id="overlayContent"></div>
+    </div>
+  </div>
+
+<script>
+/* Farmland Survival - Rules-first single file
+   Updated with main menu system and difficulty levels
+*/
+
+// Menu state
+let currentStep = 1;
+let selectedPlayers = 2;
+let selectedDifficulty = 'normal';
+let playerNames = [];
+
+// Menu navigation
+function nextStep() {
+  // Validate current step
+  if (currentStep === 1) {
+    // Check if players selected
+    const playerBtns = document.querySelectorAll('[data-players]');
+    const selected = Array.from(playerBtns).find(btn => btn.classList.contains('selected'));
+    if (!selected) {
+      alert('Please select number of players');
+      return;
+    }
+  } else if (currentStep === 2) {
+    // Check if difficulty selected
+    const difficultyBtns = document.querySelectorAll('[data-difficulty]');
+    const selected = Array.from(difficultyBtns).find(btn => btn.classList.contains('selected'));
+    if (!selected) {
+      alert('Please select difficulty level');
+      return;
+    }
+  }
+  
+  // Hide current step
+  document.getElementById(`step${currentStep}`).classList.remove('active');
+  
+  // Show next step
+  currentStep++;
+  document.getElementById(`step${currentStep}`).classList.add('active');
+  
+  // Initialize player name inputs if step 3
+  if (currentStep === 3) {
+    initializePlayerNames();
+  }
+}
+
+function prevStep() {
+  // Hide current step
+  document.getElementById(`step${currentStep}`).classList.remove('active');
+  
+  // Show previous step
+  currentStep--;
+  document.getElementById(`step${currentStep}`).classList.add('active');
+}
+
+// Initialize player name inputs
+function initializePlayerNames() {
+  const container = document.getElementById('playerNameInputs');
+  container.innerHTML = '';
+  
+  for (let i = 0; i < selectedPlayers; i++) {
+    const div = document.createElement('div');
+    div.className = 'player-input';
+    div.innerHTML = `
+      <div class="player-number">${i + 1}</div>
+      <input type="text" id="playerName${i}" placeholder="Player ${i + 1} Name" value="Player ${i + 1}">
+    `;
+    container.appendChild(div);
+  }
+}
+
+// Start game
+function startGame() {
+  // Get player names
+  playerNames = [];
+  for (let i = 0; i < selectedPlayers; i++) {
+    const input = document.getElementById(`playerName${i}`);
+    const name = input.value.trim() || `Player ${i + 1}`;
+    playerNames.push(name);
+  }
+  
+  // Hide menu, show game
+  document.getElementById('mainMenu').style.display = 'none';
+  document.getElementById('gameContainer').style.display = 'block';
+  
+  // Update game title
+  document.getElementById('gameTitle').textContent = `Farmland Survival - ${selectedDifficulty === 'normal' ? '5×5' : '4×4'} Grid`;
+  document.getElementById('gridTitle').textContent = `${selectedDifficulty === 'normal' ? '5×5' : '4×4'} Grid Board (clickable)`;
+  
+  // Initialize game with selected settings
+  setupGame();
+}
+
+// Menu event listeners
+document.addEventListener('DOMContentLoaded', function() {
+  // Player selection
+  document.querySelectorAll('[data-players]').forEach(btn => {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('[data-players]').forEach(b => b.classList.remove('selected'));
+      this.classList.add('selected');
+      selectedPlayers = parseInt(this.dataset.players);
+    });
+  });
+  
+  // Difficulty selection
+  document.querySelectorAll('[data-difficulty]').forEach(btn => {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('[data-difficulty]').forEach(b => b.classList.remove('selected'));
+      this.classList.add('selected');
+      selectedDifficulty = this.dataset.difficulty;
+    });
+  });
+  
+  // Auto-select first options
+  document.querySelector('[data-players="2"]').classList.add('selected');
+  document.querySelector('[data-difficulty="normal"]').classList.add('selected');
+});
+
+// Game constants and variables
+const MAX_ROUNDS = 10;
+let numPlayers = 2;
+let round = 1;
+let phase = 'placement'; // placement, draw, action, event, feeding
+let currentPlayerIndex = 0;
+let roundStartingPlayerIndex = 0; // Track which player starts each round
+let players = [];
+let board = []; // cells array - size depends on difficulty
+let sharedPool = {wood:1,stone:1,clay:1,food:1};
+let sharedTakenThisRound = {wood:false,stone:false,clay:false,food:false};
+let eventDeck = [];
+let techDeck = [];
+let resourceDeck = []; // NEW: Main resource deck
+let logEl = document.getElementById('log');
+let overlay = document.getElementById('overlay');
+let overlayContent = document.getElementById('overlayContent');
+
+let drawTakenByPlayer = [];
+let actionDoneByPlayer = [];
+let eventSelecting = false;
+let eventSelectingCard = null;
+let cultivateSelecting = false;
+let hoverEventPreview = null; // Track hover for preview
+let defensePlacing = false; // Track if we're placing a defense
+let lineEventOrientation = 'horizontal'; // 'horizontal' or 'vertical' for line events
+
+// Get grid size based on difficulty
+function getGridSize() {
+  return selectedDifficulty === 'normal' ? 5 : 4;
+}
+
+// Get total cells based on difficulty
+function getTotalCells() {
+  const size = getGridSize();
+  return size * size;
+}
+
+// Helper function to check if a cell is adjacent (including diagonally) to any existing plot
+function isAdjacentToAnyPlot(index) {
+  const gridSize = getGridSize();
+  const row = Math.floor(index / gridSize);
+  const col = index % gridSize;
+  
+  // For hard mode (4x4), remove the adjacency restriction during placement phase
+  if (selectedDifficulty === 'hard' && phase === 'placement') {
+    return false; // Allow placement next to other players in hard mode
+  }
+  
+  // Check all existing plots from all players
+  for (const player of players) {
+    for (const plot of player.plots) {
+      const plotRow = Math.floor(plot.cellIndex / gridSize);
+      const plotCol = plot.cellIndex % gridSize;
+      
+      // Check if this plot is adjacent (including diagonally)
+      const rowDiff = Math.abs(row - plotRow);
+      const colDiff = Math.abs(col - plotCol);
+      
+      // Adjacent includes: same row and column difference of 1, same column and row difference of 1,
+      // or diagonal (row and column difference both 1)
+      if (rowDiff <= 1 && colDiff <= 1) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// UI helper
+function log(msg){ logEl.innerHTML = `<div>[R${round}] ${msg}</div>` + logEl.innerHTML; }
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]] } }
+
+// Create resource deck based on number of players
+function createResourceDeck(numPlayers) {
+  // Resource distribution per player:
+  // 3 wheat seed, 3 potato seed, 3 tomato seed, 3 vegetable seed, 3 corn seed, 5 chemical fertilizer, 10 energy
+  // Total: 30 cards per player
+  
+  const deck = [];
+  
+  // For each player, add their resource cards
+  for(let i = 0; i < numPlayers; i++) {
+    // Seeds: 3 each of 5 types = 15 seeds per player
+    for(let j = 0; j < 3; j++) deck.push('wheat_seed');
+    for(let j = 0; j < 3; j++) deck.push('potato_seed');
+    for(let j = 0; j < 3; j++) deck.push('tomato_seed');
+    for(let j = 0; j < 3; j++) deck.push('vegetable_seed');
+    for(let j = 0; j < 3; j++) deck.push('corn_seed');
+    
+    // Chemical fertilizer: 5 per player
+    for(let j = 0; j < 5; j++) deck.push('chem');
+    
+    // Energy: 10 per player
+    for(let j = 0; j < 10; j++) deck.push('energy');
+  }
+  
+  shuffle(deck);
+  return deck;
+}
+
+// Draw resources from the deck
+function drawFromResourceDeck(count) {
+  const drawn = [];
+  for(let i = 0; i < count; i++) {
+    if(resourceDeck.length === 0) {
+      console.warn('Resource deck is empty!');
+      break;
+    }
+    drawn.push(resourceDeck.pop());
+  }
+  return drawn;
+}
+
+// Setup
+function setupGame(){
+  numPlayers = selectedPlayers;
+  const gridSize = getGridSize();
+  const totalCells = getTotalCells();
+  board = Array.from({length: totalCells}, (_,i)=>({index:i}));
+  
+  // Update grid class
+  const boardEl = document.getElementById('board');
+  boardEl.className = `grid grid-${gridSize}x${gridSize}`;
+  
+  // Create resource deck FIRST
+  resourceDeck = createResourceDeck(numPlayers);
+  
+  // tech deck - UPDATED for proper distribution
+  techDeck = [
+    {name:'Timbersaw +1', type: 'passive', effect: 'wood', value: 1},
+    {name:'Timbersaw +2', type: 'passive', effect: 'wood', value: 2},
+    {name:'Quarry +1', type: 'passive', effect: 'stone', value: 1},
+    {name:'Quarry +2', type: 'passive', effect: 'stone', value: 2},
+    {name:'Excavator +1', type: 'passive', effect: 'clay', value: 1},
+    {name:'Excavator +2', type: 'passive', effect: 'clay', value: 2},
+    {name:'Watering Machine', type: 'automatic', effect: 'watering'},
+    {name:'Watering Machine', type: 'automatic', effect: 'watering'},
+    {name:'Harvester', type: 'automatic', effect: 'harvest'},
+    {name:'Harvester', type: 'automatic', effect: 'harvest'}
+  ]; shuffle(techDeck);
+  
+  // event deck (per player 10 cards)
+  const per=[];
+  for(let i=0;i<numPlayers;i++){
+    per.push({type:'bad',name:'Flood (line)'});
+    per.push({type:'bad',name:'Flood (all)'});
+    per.push({type:'bad',name:'Ice Roar (3x3)'});
+    per.push({type:'bad',name:'Ice Roar (all)'});
+    per.push({type:'good',name:'Rain (3x3)'});
+    per.push({type:'good',name:'Rain (all)'});
+    per.push({type:'good',name:'Sunny Day (line)'});
+    per.push({type:'good',name:'Sunny Day (all)'});
+    per.push({type:'neutral',name:'Cloudy'});
+    per.push({type:'neutral',name:'Cloudy'});
+  }
+  eventDeck = per; shuffle(eventDeck);
+
+  players = [];
+  for(let i=0;i<numPlayers;i++){
+    players.push({
+      id:i+1,
+      name:playerNames[i] || `Player ${i+1}`,
+      manpower:2, maxManpower:2,
+      resources:{wheat_seed:0,potato_seed:0,tomato_seed:0,vegetable_seed:0,corn_seed:0,chem:0,energy:0,wood:0,stone:0,clay:0,food:0},
+      plots:[], 
+      defenses:[], // Now an array of defense objects: {cellIndex, life}
+      activeTechs:[], // Techs that are currently active
+      pendingTech:null, // Tech purchased this round, will activate next round
+      passive:{wood:0,stone:0,clay:0}, 
+      beggar:0, score:0
+    });
+  }
+  
+  // initial random 5 resources from the deck (not from infinite pool)
+  players.forEach(p => {
+    const drawn = drawFromResourceDeck(5);
+    drawn.forEach(resource => {
+      p.resources[resource] = (p.resources[resource] || 0) + 1;
+    });
+  });
+
+  // per-round arrays
+  drawTakenByPlayer = Array(numPlayers).fill(false);
+  actionDoneByPlayer = Array(numPlayers).fill(false);
+  
+  // Initialize starting player index
+  roundStartingPlayerIndex = 0;
+
+  phase='placement'; currentPlayerIndex=0; render(); showPlacementPrompt(); log('Game started — placement phase.');
+  log(`Playing on ${gridSize}×${gridSize} grid`);
+  log(`Resource deck created with ${resourceDeck.length} cards (${numPlayers} × 30)`);
+  if (selectedDifficulty === 'hard') {
+    log('Advanced mode: Starting plots can be placed adjacent to other players');
+    log('Advanced mode: Shared pool accumulates +2 each round');
+  } else {
+    log('Normal mode: Shared pool accumulates +1 each round');
+  }
+}
+
+// Format resources into categorized display
+function formatResources(res) {
+  // Group resources into categories - CHANGED "Crops" to "Seeds"
+  const categories = {
+    'Seeds': [ // CHANGED from 'Crops'
+      {key: 'wheat_seed', label: 'Wheat'},
+      {key: 'potato_seed', label: 'Potato'},
+      {key: 'tomato_seed', label: 'Tomato'},
+      {key: 'vegetable_seed', label: 'Vegetable'},
+      {key: 'corn_seed', label: 'Corn'}
+    ],
+    'Materials': [
+      {key: 'wood', label: 'Wood'},
+      {key: 'stone', label: 'Stone'},
+      {key: 'clay', label: 'Clay'}
+    ],
+    'Resources': [
+      {key: 'chem', label: 'Chemical Fertilizer'},
+      {key: 'energy', label: 'Energy'},
+      {key: 'food', label: 'Food'}
+    ]
+  };
+  
+  let html = '';
+  
+  for (const [categoryName, items] of Object.entries(categories)) {
+    const categoryItems = items.map(item => {
+      const value = res[item.key] || 0;
+      return `<div class="resource-item"><span class="resource-label">${item.label}:</span><span class="resource-value">${value}</span></div>`;
+    });
+    
+    // ALWAYS show category
+    html += `<div class="resource-category">
+      <div style="font-size:10px;color:var(--muted);margin-bottom:2px">${categoryName}</div>
+      <div class="resource-line">${categoryItems.join('')}</div>
+    </div>`;
+  }
+  
+  return html;
+}
+
+// Format resources for inline display (in player resources panel)
+function formatResourcesInline(res) {
+  // Group resources into categories - CHANGED "Crops" to "Seeds"
+  const categories = {
+    'Seeds': [ // CHANGED from 'Crops'
+      {key: 'wheat_seed', label: 'Wheat'},
+      {key: 'potato_seed', label: 'Potato'},
+      {key: 'tomato_seed', label: 'Tomato'},
+      {key: 'vegetable_seed', label: 'Veg'},
+      {key: 'corn_seed', label: 'Corn'}
+    ],
+    'Materials': [
+      {key: 'wood', label: 'Wood'},
+      {key: 'stone', label: 'Stone'},
+      {key: 'clay', label: 'Clay'}
+    ],
+    'Resources': [
+      {key: 'chem', label: 'Chemical'},
+      {key: 'energy', label: 'Energy'},
+      {key: 'food', label: 'Food'}
+    ]
+  };
+  
+  let result = [];
+  
+  for (const [categoryName, items] of Object.entries(categories)) {
+    const categoryItems = items.map(item => {
+      const value = res[item.key] || 0;
+      return `${item.label}:${value}`;
+    });
+    
+    // Always include all items
+    result.push(categoryItems.join(' '));
+  }
+  
+  return result.join(' | ');
+}
+
+// Show rules popup
+function showRules(){
+  overlay.style.display='flex';
+  overlayContent.innerHTML = `
+    <div class="rules-modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <div style="font-weight:700;font-size:16px">📖 Farmland Survival Rules</div>
+        <button id="closeRules" class="small">Close</button>
+      </div>
+      
+      <div class="rules-content">
+        <div class="rules-section">
+          <h3>Game Overview</h3>
+          <p>Farmland Survival is a strategy game where players compete to grow crops, build defenses, and survive natural events over 10 rounds.</p>
+          <p><strong>Goal:</strong> Score the most points by Round 10 through crops, plots, defenses, and managing resources.</p>
+          <p><strong>Current Game:</strong> ${selectedDifficulty === 'normal' ? '5×5 Grid (Normal)' : '4×4 Grid (Hard)'} with ${numPlayers} players</p>
+          ${selectedDifficulty === 'hard' ? '<p><strong>Advanced Mode Rule:</strong> Starting plots can be placed adjacent to other players\' plots during placement phase.</p>' : ''}
+          ${selectedDifficulty === 'hard' ? '<p><strong>Advanced Mode Rule:</strong> Shared pool accumulates +2 each round (instead of +1).</p>' : ''}
+        </div>
+        
+        <div class="rules-section">
+          <h3>Setup</h3>
+          <ul>
+            <li>${numPlayers} players</li>
+            <li>Each player starts with 2 manpower and 5 random resources</li>
+            <li>Place 2 adjacent starting plots on the ${getGridSize()}×${getGridSize()} grid</li>
+            ${selectedDifficulty === 'normal' ? '<li>Starting plots cannot be adjacent (including diagonally) to other players\' plots</li>' : '<li>Advanced Mode: Starting plots CAN be adjacent to other players\' plots</li>'}
+            <li>Game lasts 10 rounds</li>
+          </ul>
+        </div>
+        
+        <div class="rules-section">
+          <h3>Round Structure</h3>
+          <ol>
+            <li><strong>Draw Phase:</strong> Each player may draw 2 random resources (seeds, chemical fertilizer, energy)</li>
+            <li><strong>Action Phase:</strong> Players take turns using manpower for actions</li>
+            <li><strong>Event Phase (Rounds 5-10):</strong> Each player draws and resolves an event card</li>
+            <li><strong>Feeding Phase (Rounds 4,7,9,10):</strong> Pay 2 food per manpower or get Beggar cards</li>
+          </ol>
+        </div>
+        
+        <div class="rules-section">
+          <h3>Resources</h3>
+          <ul>
+            <li><strong>Resource Cards:</strong> Each player has 30 resource cards:</li>
+            <li style="margin-left:20px">- 3 Wheat Seed, 3 Potato Seed, 3 Tomato Seed, 3 Vegetable Seed, 3 Corn Seed</li>
+            <li style="margin-left:20px">- 5 Chemical Fertilizer, 10 Energy</li>
+            <li><strong>Materials:</strong> Wood, Stone, Clay (for cultivating and defenses)</li>
+            <li><strong>Food:</strong> Harvested from mature crops, used for feeding</li>
+          </ul>
+        </div>
+        
+        <div class="rules-section">
+          <h3>Player Actions (1 manpower each)</h3>
+          <ul>
+            <li><strong>Plant Crop:</strong> Click your empty plot, choose seed type</li>
+            <li><strong>Harvest Crops:</strong> Collect food from mature crops (growth 0)</li>
+            <li><strong>Water Crops:</strong> Reduce growth timer by 1 for all crops</li>
+            <li><strong>Cultivate Plot:</strong> Expand to adjacent empty cell using 1 wood, stone, OR clay</li>
+            <li><strong>Build Defenses:</strong> Protect a plot using 4+2 materials (4 of one type, 2 of another)</li>
+            <li><strong>Apply Chemical Fertilizer:</strong> Reduce growth by 2 for all growing crops (costs 1 chemical fertilizer)</li>
+          </ul>
+        </div>
+        
+        <div class="rules-section">
+          <h3>Non-Manpower Actions</h3>
+          <ul>
+            <li><strong>Draw Resources:</strong> Draw Phase only - take 2 random resources from the deck</li>
+            <li><strong>Exchange Energy:</strong> Spend 2 energy → +1 permanent manpower</li>
+            <li><strong>Buy Tech:</strong> Spend 3 energy → random tech (activates next round)</li>
+          </ul>
+        </div>
+        
+        <div class="rules-section">
+          <h3>Shared Pool</h3>
+          <ul>
+            <li>Starts at 1 of each resource (wood, stone, clay, food) in Round 1</li>
+            <li>If nobody claims a resource, it accumulates ${selectedDifficulty === 'normal' ? '+1' : '+2'} each round</li>
+            <li>When taken, resets to 0</li>
+            <li>Each resource can only be claimed once per round</li>
+          </ul>
+        </div>
+        
+        <div class="rules-section">
+          <h3>Tech Cards</h3>
+          <ul>
+            <li><strong>Passive Techs:</strong> Timbersaw (+1/+2 wood per round), Quarry (+1/+2 stone), Excavator (+1/+2 clay)</li>
+            <li><strong>Automatic Techs:</strong> Watering Machine (auto-waters), Harvester (auto-harvests)</li>
+            <li>Techs activate the round after purchase</li>
+          </ul>
+        </div>
+        
+        <div class="rules-section">
+          <h3>Events</h3>
+          <ul>
+            <li><strong>Bad Events:</strong> Flood (destroys crops), Ice Roar (+1 growth to crops)</li>
+            <li><strong>Good Events:</strong> Rain (-1 growth), Sunny Day (insta-mature)</li>
+            <li><strong>Neutral:</strong> Cloudy (no effect)</li>
+            <li>Defenses can absorb bad events (life = number of players)</li>
+            <li>Ice Roar does NOT affect mature crops (growth 0)</li>
+            <li>Flood/Sunny Day (line) events: Right-click to toggle between horizontal and vertical lines</li>
+          </ul>
+        </div>
+        
+        <div class="rules-section">
+          <h3>Crop Growth Times & Food Yield</h3>
+          <ul>
+            <li><strong>Wheat:</strong> 4 growth → 4 food</li>
+            <li><strong>Vegetable:</strong> 1 growth → 1 food</li>
+            <li><strong>Tomato:</strong> 3 growth → 3 food</li>
+            <li><strong>Potato:</strong> 3 growth → 3 food</li>
+            <li><strong>Corn:</strong> 3 growth → 3 food</li>
+          </ul>
+        </div>
+        
+        <div class="rules-section">
+          <h3>Scoring (End of Game)</h3>
+          <ul>
+            <li>+1 point per manpower</li>
+            <li>+1 point per food</li>
+            <li>+2 points per plot</li>
+            <li>+3 points per defense</li>
+            <li>-2 points per tech card</li>
+            <li>-1 point per chemical fertilizer</li>
+            <li>-3 points per Beggar card</li>
+          </ul>
+        </div>
+        
+        <div class="rules-section">
+          <h3>Tips</h3>
+          <ul>
+            <li>Balance expansion with defense building</li>
+            <li>Watch for feeding phases - plan food production</li>
+            <li>Use events strategically (good events can benefit everyone)</li>
+            <li>Coordinate with shared pool timing</li>
+            <li>Consider tech timing - they activate next round</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  `;
+  
+  document.getElementById('closeRules').onclick = () => {
+    overlay.style.display='none';
+  };
+}
+
+// Show winner popup
+function showWinnerPopup() {
+  overlay.style.display='flex';
+  
+  // Sort players by score
+  const sortedPlayers = [...players].sort((a, b) => b.score - a.score);
+  const winner = sortedPlayers[0];
+  
+  // Check if there's a tie
+  const isTie = sortedPlayers.length > 1 && sortedPlayers[0].score === sortedPlayers[1].score;
+  
+  overlayContent.innerHTML = `
+    <div class="winner-modal">
+      <div class="winner-icon">🏆</div>
+      <div style="font-weight:700;font-size:20px;margin-bottom:8px">Game Over!</div>
+      <div style="color:var(--muted);margin-bottom:16px">After ${MAX_ROUNDS} rounds, the results are in:</div>
+      
+      ${isTie ? 
+        `<div class="winner-name" style="color:#ffcc00;">It's a Tie!</div>
+         <div style="color:var(--muted);margin-bottom:16px">${sortedPlayers.filter(p => p.score === winner.score).map(p => p.name).join(' and ')} tied with ${winner.score} points</div>` :
+        `<div class="winner-name">${winner.name}</div>
+         <div class="winner-score">Wins with ${winner.score} points!</div>`
+      }
+      
+      <div class="scoreboard">
+        <div style="font-weight:bold;margin-bottom:8px;text-align:center">Final Standings</div>
+        ${sortedPlayers.map((player, index) => `
+          <div class="scoreboard-item ${index === 0 && !isTie ? 'winner' : ''}">
+            <div style="display:flex;align-items:center;gap:8px">
+              <div class="scoreboard-rank">${index + 1}</div>
+              <div>${player.name}</div>
+            </div>
+            <div style="font-weight:bold">${player.score} pts</div>
+          </div>
+        `).join('')}
+      </div>
+      
+      <div style="margin-top:20px">
+        <button class="new-match-btn" onclick="startNewMatch()">Start New Match</button>
+      </div>
+    </div>
+  `;
+  
+  document.getElementById('closeWinner').onclick = () => {
+    overlay.style.display='none';
+  };
+}
+
+// Start a new match
+function startNewMatch() {
+  // Reset game state
+  round = 1;
+  players = [];
+  board = [];
+  sharedPool = {wood:1,stone:1,clay:1,food:1};
+  sharedTakenThisRound = {wood:false,stone:false,clay:false,food:false};
+  eventDeck = [];
+  techDeck = [];
+  resourceDeck = [];
+  
+  // Hide game, show menu
+  document.getElementById('gameContainer').style.display = 'none';
+  document.getElementById('mainMenu').style.display = 'flex';
+  
+  // Reset menu to step 1
+  currentStep = 1;
+  document.querySelectorAll('.menu-step').forEach(step => {
+    step.classList.remove('active');
+  });
+  document.getElementById('step1').classList.add('active');
+  
+  // Clear log
+  logEl.innerHTML = '';
+  
+  // Auto-select first options again
+  document.querySelector('[data-players="2"]').classList.add('selected');
+  document.querySelector('[data-difficulty="normal"]').classList.add('selected');
+  
+  // Reset menu selections
+  selectedPlayers = 2;
+  selectedDifficulty = 'normal';
+}
+
+// Update starting player for next round
+function updateStartingPlayerForNextRound() {
+  roundStartingPlayerIndex = (roundStartingPlayerIndex + 1) % numPlayers;
+  return roundStartingPlayerIndex;
+}
+
+// Placement prompt
+function showPlacementPrompt(){
+  overlay.style.display='flex';
+  const isHardMode = selectedDifficulty === 'hard';
+  overlayContent.innerHTML = `
+    <div style="font-weight:700;margin-bottom:8px">${players[currentPlayerIndex].name} — Place 2 adjacent starting plots</div>
+    <div class="note">Click two adjacent empty cells on the grid to place your starting plots.</div>
+    ${isHardMode ? 
+      '<div class="note" style="color:#9ae6b4">Advanced Mode: Starting plots CAN be placed adjacent to other players\' plots.</div>' : 
+      '<div class="note" style="color:#ff6b6b">Starting plots cannot be adjacent (including diagonally) to other players\' plots.</div>'}
+    <div style="margin-top:8px"><button id="cancelPlace" class="small">Cancel</button></div>
+  `;
+  document.getElementById('cancelPlace').onclick = ()=> overlay.style.display='none';
+}
+
+// Render UI
+function render(){
+  document.getElementById('round').innerText = round;
+  document.getElementById('phase').innerText = phase.charAt(0).toUpperCase()+phase.slice(1);
+  highlightPhaseTabs();
+  document.getElementById('turnInfo').innerText = players[currentPlayerIndex].name + (phase==='action' ? ' (acting)' : '');
+  
+  // players
+  const playersEl = document.getElementById('players'); playersEl.innerHTML='';
+  players.forEach((p,i)=>{
+    const div = document.createElement('div'); div.className='player'+(i===currentPlayerIndex? ' active':'');
+    div.innerHTML = `<div style="display:flex;justify-content:space-between"><strong>${p.name}</strong><div>MP:${p.manpower}</div></div>
+      <div style="font-size:12px;margin-top:6px">Plots: ${p.plots.length} | Defenses: ${p.defenses.length} | Beggar:${p.beggar}</div>
+      <div class="tech" style="margin-top:6px;font-size:12px">
+        Active Techs: ${p.activeTechs.length > 0 ? p.activeTechs.map(t=>t.name).join(', ') : '—'}
+        ${p.pendingTech? '<div style="color:var(--accent);margin-top:2px">Pending: '+p.pendingTech.name+' (activates next round)</div>':''}
+      </div>
+      <div style="font-size:12px;margin-top:6px">${formatResources(p.resources)}</div>`;
+    playersEl.appendChild(div);
+  });
+
+  renderSharedButtons();
+  renderBoard();
+  renderActions();
+  document.getElementById('manpowerDisplay').innerText = `Manpower: ${players[currentPlayerIndex].manpower}`;
+  document.getElementById('playerResources').innerText = formatResourcesInline(players[currentPlayerIndex].resources);
+  
+  document.getElementById('drawTakenInfo').innerText = drawTakenByPlayer[currentPlayerIndex] ? '(Draw used)' : '';
+}
+
+function highlightPhaseTabs(){
+  const tabs = {draw:'tabDraw', action:'tabAction', event:'tabEvent', feeding:'tabFeeding'};
+  for(const p in tabs){
+    const el = document.getElementById(tabs[p]);
+    if(!el) continue;
+    if(phase===p) el.classList.add('active'); else el.classList.remove('active');
+  }
+  // show/hide event & feeding depending on round
+  document.getElementById('tabEvent').classList.toggle('hidden', !(round>=5 && round<=10));
+  document.getElementById('tabFeeding').classList.toggle('hidden', ![4,7,9,10].includes(round));
+}
+
+function renderSharedButtons(){
+  const container = document.getElementById('sharedButtons'); container.innerHTML='';
+  ['wood','stone','clay','food'].forEach(k=>{
+    const btn = document.createElement('button'); btn.className='small';
+    const disabled = (phase!=='action') || sharedTakenThisRound[k];
+    btn.innerText = `Take ${capitalize(k)} (${sharedPool[k]})`;
+    if(disabled) btn.classList.add('disabled');
+    btn.onclick = ()=>{
+      if(sharedTakenThisRound[k]) return;
+      const p = players[currentPlayerIndex];
+      if(p.manpower<=0){ alert('Not enough manpower'); return; }
+      const amt = sharedPool[k];
+      p.resources[k] = (p.resources[k]||0) + amt;
+      p.manpower--;
+      // taken resets to 0
+      sharedTakenThisRound[k] = true;
+      sharedPool[k] = 0; // Reset to 0 when taken
+      log(`${p.name} took ${capitalize(k)} (${amt})`);
+      render();
+    };
+    container.appendChild(btn);
+  });
+}
+
+function renderBoard(){
+  const boardEl = document.getElementById('board'); 
+  boardEl.innerHTML='';
+  
+  // Clear any placement classes from previous render
+  boardEl.className = `grid grid-${getGridSize()}x${getGridSize()}`;
+  
+  // Add placement player class if in placement phase
+  if (phase === 'placement') {
+    boardEl.classList.add('placement-player-' + (currentPlayerIndex + 1));
+  }
+  
+  const totalCells = getTotalCells();
+  for(let i=0;i<totalCells;i++){
+    const cell = document.createElement('div'); 
+    cell.className='cell empty'; 
+    cell.dataset.index=i;
+    
+    const owner = players.find(p=>p.plots.some(pl=>pl.cellIndex===i));
+    
+    if(owner){
+      cell.className='cell';
+      cell.classList.add('player-' + owner.id);
+      cell.classList.add('player-owned');
+      
+      const pl = owner.plots.find(x=>x.cellIndex===i);
+      let cropInfo = 'Empty';
+      if(pl.crop) cropInfo = `${pl.crop.type} (${pl.crop.growthRemaining})`;
+      cell.innerHTML = `<div style="font-size:12px">P${owner.id}</div><div style="font-size:11px">${cropInfo}</div>`;
+      
+      // Check for defense
+      const defense = owner.defenses.find(d=>d.cellIndex===i);
+      if(defense){
+        const defenseObj = defense;
+        cell.classList.add('defended');
+        cell.classList.add('defense-life');
+        cell.setAttribute('data-life', defenseObj.life);
+      }
+    } else {
+      cell.innerHTML = `<div style="font-size:12px;color:var(--muted)">Empty</div>`;
+    }
+    
+    // Check if this cell is currently selected for placement
+    if (phase === 'placement' && placementClicks.includes(i)) {
+      cell.classList.add('selected-for-placement');
+    }
+    
+    // Add hover event for event preview
+    cell.onmouseenter = () => onCellHover(i);
+    cell.onmouseleave = () => onCellHoverLeave(i);
+    cell.onclick = (e) => onCellClick(i, e);
+    cell.oncontextmenu = (e) => {
+      e.preventDefault();
+      onCellRightClick(i, e);
+      return false;
+    };
+    
+    boardEl.appendChild(cell);
+  }
+}
+
+function capitalize(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+
+// Hover effects for event preview - UPDATED for line orientation
+function onCellHover(index){
+  // Only show hover effects during event selection
+  if(eventSelecting && eventSelectingCard){
+    const card = eventSelectingCard.card;
+    hoverEventPreview = {card, index};
+    showEventPreview(index, card);
+  }
+}
+
+function onCellHoverLeave(index){
+  if(hoverEventPreview && hoverEventPreview.index === index){
+    clearEventPreview();
+    hoverEventPreview = null;
+  }
+}
+
+function showEventPreview(index, card){
+  clearEventPreview();
+  const gridSize = getGridSize();
+  
+  if(card.name.includes('line')){
+    if(lineEventOrientation === 'horizontal'){
+      const targetRow = Math.floor(index/gridSize);
+      document.querySelectorAll('.cell').forEach(c=>{
+        if(Math.floor(parseInt(c.dataset.index)/gridSize) === targetRow){
+          c.classList.add('hover-highlight');
+        }
+      });
+    } else {
+      // vertical line
+      const targetCol = index % gridSize;
+      document.querySelectorAll('.cell').forEach(c=>{
+        if(parseInt(c.dataset.index) % gridSize === targetCol){
+          c.classList.add('hover-highlight');
+        }
+      });
+    }
+  } 
+  else if(card.name.includes('3x3')){
+    const centerR = Math.floor(index/gridSize), centerC = index % gridSize;
+    document.querySelectorAll('.cell').forEach(c=>{
+      const cellIdx = parseInt(c.dataset.index);
+      const r = Math.floor(cellIdx/gridSize), c2 = cellIdx % gridSize;
+      if(Math.abs(r - centerR) <= 1 && Math.abs(c2 - centerC) <= 1){
+        c.classList.add('hover-highlight');
+      }
+    });
+  }
+}
+
+function clearEventPreview(){
+  document.querySelectorAll('.cell').forEach(c=>{
+    c.classList.remove('hover-highlight');
+  });
+}
+
+// Right click handler for toggling line orientation
+function onCellRightClick(index, e){
+  e.preventDefault();
+  
+  // Only allow toggling during line event selection
+  if(eventSelecting && eventSelectingCard && 
+     (eventSelectingCard.card.name.includes('Flood (line)') || 
+      eventSelectingCard.card.name.includes('Sunny Day (line)'))) {
+    
+    // Toggle orientation
+    lineEventOrientation = lineEventOrientation === 'horizontal' ? 'vertical' : 'horizontal';
+    
+    // Update the hover preview
+    if(hoverEventPreview && hoverEventPreview.index === index){
+      showEventPreview(index, eventSelectingCard.card);
+    }
+    
+    // Show a small notification
+    log(`${players.find(p => p === eventSelectingCard.owner).name} changed line orientation to ${lineEventOrientation}`);
+    
+    // Show orientation indicator
+    const orientationIndicator = document.getElementById('orientationIndicator');
+    if(orientationIndicator) {
+      orientationIndicator.textContent = `Line: ${lineEventOrientation} (Right-click to change)`;
+    }
+    
+    return false;
+  }
+}
+
+// Plant crop popup
+function showPlantCropPopup(plotIndex) {
+  const p = players[currentPlayerIndex];
+  
+  overlay.style.display='flex';
+  overlayContent.innerHTML = `
+    <div style="font-weight:700;margin-bottom:8px">Plant Crop - Plot ${plotIndex}</div>
+    <div class="note">Select a crop to plant on this plot.</div>
+    
+    <div style="margin-top:12px">
+      <div style="display:flex;flex-direction:column;gap:6px" id="cropSelection">
+        <button id="cropWheat" class="small">Wheat Seed (${p.resources.wheat_seed || 0})</button>
+        <button id="cropPotato" class="small">Potato Seed (${p.resources.potato_seed || 0})</button>
+        <button id="cropTomato" class="small">Tomato Seed (${p.resources.tomato_seed || 0})</button>
+        <button id="cropVegetable" class="small">Vegetable Seed (${p.resources.vegetable_seed || 0})</button>
+        <button id="cropCorn" class="small">Corn Seed (${p.resources.corn_seed || 0})</button>
+      </div>
+    </div>
+    
+    <div style="margin-top:12px;font-size:12px;color:var(--muted)">
+      Click a selected crop again to unselect it.<br>
+      Darker buttons cannot be selected (no seeds).
+    </div>
+    
+    <div style="margin-top:12px">
+      <button id="plantConfirm" class="small" disabled>Plant Crop</button>
+      <button id="plantCancel" class="small">Cancel</button>
+    </div>
+  `;
+  
+  let selectedCrop = null;
+  
+  // Initialize button states
+  updateCropButtonStates();
+  
+  // Set up event listeners
+  document.getElementById('cropWheat').onclick = () => { toggleCropSelection('wheat'); };
+  document.getElementById('cropPotato').onclick = () => { toggleCropSelection('potato'); };
+  document.getElementById('cropTomato').onclick = () => { toggleCropSelection('tomato'); };
+  document.getElementById('cropVegetable').onclick = () => { toggleCropSelection('vegetable'); };
+  document.getElementById('cropCorn').onclick = () => { toggleCropSelection('corn'); };
+  
+  document.getElementById('plantConfirm').onclick = () => {
+    if (selectedCrop) {
+      overlay.style.display='none';
+      completePlanting(plotIndex, selectedCrop);
+    }
+  };
+  
+  document.getElementById('plantCancel').onclick = () => { 
+    overlay.style.display='none'; 
+  };
+  
+  function toggleCropSelection(cropType) {
+    if (selectedCrop === cropType) {
+      // Clicking selected crop - unselect it
+      selectedCrop = null;
+    } else {
+      selectedCrop = cropType;
+    }
+    updateCropButtonStates();
+  }
+  
+  function updateCropButtonStates() {
+    // Reset all buttons
+    document.querySelectorAll('#cropSelection button').forEach(btn => {
+      btn.classList.remove('selected');
+      btn.classList.remove('disabled');
+    });
+    
+    // Check which crops have seeds
+    if ((p.resources.wheat_seed || 0) < 1) document.getElementById('cropWheat').classList.add('disabled');
+    if ((p.resources.potato_seed || 0) < 1) document.getElementById('cropPotato').classList.add('disabled');
+    if ((p.resources.tomato_seed || 0) < 1) document.getElementById('cropTomato').classList.add('disabled');
+    if ((p.resources.vegetable_seed || 0) < 1) document.getElementById('cropVegetable').classList.add('disabled');
+    if ((p.resources.corn_seed || 0) < 1) document.getElementById('cropCorn').classList.add('disabled');
+    
+    // Highlight selected button
+    if (selectedCrop === 'wheat') document.getElementById('cropWheat').classList.add('selected');
+    if (selectedCrop === 'potato') document.getElementById('cropPotato').classList.add('selected');
+    if (selectedCrop === 'tomato') document.getElementById('cropTomato').classList.add('selected');
+    if (selectedCrop === 'vegetable') document.getElementById('cropVegetable').classList.add('selected');
+    if (selectedCrop === 'corn') document.getElementById('cropCorn').classList.add('selected');
+    
+    // Enable/disable confirm button
+    const confirmBtn = document.getElementById('plantConfirm');
+    if (selectedCrop) {
+      confirmBtn.disabled = false;
+      confirmBtn.classList.remove('disabled');
+    } else {
+      confirmBtn.disabled = true;
+      confirmBtn.classList.add('disabled');
+    }
+  }
+}
+
+function completePlanting(plotIndex, cropType) {
+  const p = players[currentPlayerIndex];
+  const pl = p.plots.find(x=>x.cellIndex===plotIndex);
+  
+  if(!pl) return;
+  
+  const key = cropType + '_seed';
+  
+  // Double-check resources and manpower
+  if((p.resources[key]||0)<=0){ 
+    alert('No seed'); 
+    return; 
+  }
+  if(p.manpower<=0){ 
+    alert('No manpower'); 
+    return; 
+  }
+  
+  // Deduct resources and manpower
+  p.resources[key]--;
+  p.manpower--;
+  
+  // Plant the crop
+  pl.crop = {type: cropType, growthRemaining: getGrowth(cropType)};
+  log(`${p.name} planted ${cropType} at ${plotIndex}`);
+  render();
+}
+
+// cell click handling
+let placementClicks = [];
+function onCellClick(index, e){
+  // Prevent context menu on left click
+  if(e) e.preventDefault();
+  
+  // Placement phase selection
+  if(phase==='placement'){
+    if(placementClicks.includes(index)) return;
+    
+    // Check if cell already has a plot
+    if(players.some(p=>p.plots.some(pl=>pl.cellIndex===index))){ 
+      alert('Cell already has a plot'); 
+      return; 
+    }
+    
+    // During placement phase, only check adjacency restriction for normal mode
+    if(selectedDifficulty === 'normal' && isAdjacentToAnyPlot(index)){
+      alert('Starting plots cannot be adjacent (including diagonally) to other players\' plots.');
+      return;
+    }
+    
+    placementClicks.push(index);
+    
+    // Update visual feedback
+    document.querySelectorAll('.cell').forEach(cell => {
+      cell.classList.remove('selected-for-placement');
+      if (placementClicks.includes(parseInt(cell.dataset.index))) {
+        cell.classList.add('selected-for-placement');
+      }
+    });
+    
+    if(placementClicks.length===2){
+      const a=placementClicks[0], b=placementClicks[1];
+      const gridSize = getGridSize();
+      const ar=Math.floor(a/gridSize), ac=a%gridSize, br=Math.floor(b/gridSize), bc=b%gridSize;
+      const adj = (Math.abs(ar-br)+Math.abs(ac-bc)===1);
+      
+      if(!adj){ 
+        alert('Plots must be adjacent (orthogonally). Re-select.'); 
+        // Clear selection visually
+        placementClicks.forEach(clickIndex => {
+          const cell = document.querySelector(`.cell[data-index="${clickIndex}"]`);
+          if (cell) cell.classList.remove('selected-for-placement');
+        });
+        placementClicks=[];
+        return; 
+      }
+      
+      players[currentPlayerIndex].plots.push({cellIndex:a,crop:null});
+      players[currentPlayerIndex].plots.push({cellIndex:b,crop:null});
+      log(`${players[currentPlayerIndex].name} placed starting plots at ${a} and ${b}`);
+      
+      // Clear visual selection
+      placementClicks=[];
+      overlay.style.display='none';
+      currentPlayerIndex++;
+      
+      if(currentPlayerIndex>=players.length){
+        currentPlayerIndex=0;
+        // Placement complete -> start Round 1 draw phase automatically
+        phase='draw';
+        // initialize per-round flags and ensure sharedPool starts at 1 (already is)
+        drawTakenByPlayer = Array(numPlayers).fill(false);
+        actionDoneByPlayer = Array(numPlayers).fill(false);
+        render();
+        log('Placement complete. Round 1 Draw Phase started.');
+      } else {
+        showPlacementPrompt();
+      }
+      render();
+    }
+    return;
+  }
+
+  // Event targeting
+  if(phase==='event' && eventSelecting && eventSelectingCard){
+    const p = eventSelectingCard.owner;
+    const card = eventSelectingCard.card;
+    const nextPlayerIndex = eventSelectingCard.nextPlayerIndex;
+    
+    // Clear hover preview
+    clearEventPreview();
+    hoverEventPreview = null;
+    
+    // Apply effect to selected cell
+    applyEventToPlayer(p, card, index);
+    
+    // Reset event state and orientation
+    eventSelecting = false;
+    eventSelectingCard = null;
+    lineEventOrientation = 'horizontal'; // Reset to default
+    
+    // Remove orientation indicator if it exists
+    const orientationIndicator = document.getElementById('orientationIndicator');
+    if(orientationIndicator) {
+      orientationIndicator.remove();
+    }
+    
+    // Move to next player after delay
+    setTimeout(() => {
+      processNextEvent(nextPlayerIndex);
+    }, 1000);
+    
+    return;
+  }
+
+  // Defense placement selection
+  if(defensePlacing){
+    const p = players[currentPlayerIndex];
+    
+    // Check if this is the player's plot
+    const plot = p.plots.find(pl=>pl.cellIndex===index);
+    if(!plot){
+      alert('You can only place defenses on your own plots.');
+      return;
+    }
+    
+    // Check if there's already a defense here
+    const existingDefense = p.defenses.find(d=>d.cellIndex===index);
+    if(existingDefense){
+      alert('This plot already has a defense.');
+      return;
+    }
+    
+    // Add defense with life equal to number of players
+    p.defenses.push({
+      cellIndex: index,
+      life: numPlayers
+    });
+    
+    defensePlacing = false;
+    document.querySelectorAll('.cell').forEach(c=>c.classList.remove('highlight'));
+    
+    log(`${p.name} placed a defense on plot ${index} (life: ${numPlayers})`);
+    render();
+    return;
+  }
+
+  // Cultivate choosing target
+  if(cultivateSelecting){
+    const p = players[currentPlayerIndex];
+    const gridSize = getGridSize();
+    
+    if(players.some(pl=>pl.plots.some(x=>x.cellIndex===index))){
+      alert('Cell already occupied'); 
+      return;
+    }
+    
+    const adjacent = p.plots.some(pl=>{
+      const r1=Math.floor(pl.cellIndex/gridSize), c1=pl.cellIndex%gridSize;
+      const r2=Math.floor(index/gridSize), c2=index%gridSize;
+      return Math.abs(r1-r2)+Math.abs(c1-c2)===1;
+    });
+    
+    if(!adjacent){
+      alert('New plot must be adjacent.'); 
+      return;
+    }
+    
+    // Check if player has any materials
+    const hasWood = (p.resources.wood || 0) >= 1;
+    const hasStone = (p.resources.stone || 0) >= 1;
+    const hasClay = (p.resources.clay || 0) >= 1;
+    
+    if (!hasWood && !hasStone && !hasClay) {
+      alert('Not enough materials — need 1 wood, 1 stone, OR 1 clay');
+      return;
+    }
+    
+    // Show material selection popup
+    showCultivateMaterialSelection(p, index);
+    return;
+  }
+
+  // Action phase planting (click owned empty plot to plant)
+  if(phase==='action'){
+    const p = players[currentPlayerIndex];
+    const pl = p.plots.find(x=>x.cellIndex===index);
+    if(pl){
+      if(pl.crop){ alert('Plot already has a crop'); return; }
+      
+      // Check if player has at least one seed
+      const hasAnySeed = (
+        (p.resources.wheat_seed || 0) > 0 ||
+        (p.resources.potato_seed || 0) > 0 ||
+        (p.resources.tomato_seed || 0) > 0 ||
+        (p.resources.vegetable_seed || 0) > 0 ||
+        (p.resources.corn_seed || 0) > 0
+      );
+      
+      if(!hasAnySeed){
+        alert('You have no seeds to plant');
+        return;
+      }
+      
+      if(p.manpower<=0){
+        alert('No manpower');
+        return;
+      }
+      
+      // Show crop selection popup
+      showPlantCropPopup(index);
+    } else {
+      alert('You do not own this plot.');
+    }
+  }
+}
+
+// Show material selection for cultivate
+function showCultivateMaterialSelection(p, targetIndex) {
+  overlay.style.display='flex';
+  overlayContent.innerHTML = `
+    <div style="font-weight:700;margin-bottom:8px">Cultivate Plot - Choose Material</div>
+    <div class="note">Choose 1 material to use for cultivating plot ${targetIndex}</div>
+    
+    <div style="margin-top:12px">
+      <div style="display:flex;gap:6px;margin-bottom:12px" id="cultivateMaterialButtons">
+        <button id="cultivateWood" class="small">Wood (${p.resources.wood || 0})</button>
+        <button id="cultivateStone" class="small">Stone (${p.resources.stone || 0})</button>
+        <button id="cultivateClay" class="small">Clay (${p.resources.clay || 0})</button>
+      </div>
+    </div>
+    
+    <div style="margin-top:12px;font-size:12px;color:var(--muted)">
+      Darker buttons cannot be selected.
+    </div>
+    
+    <div style="margin-top:12px">
+      <button id="cultivateConfirm" class="small" disabled>Cultivate Plot</button>
+      <button id="cultivateCancel" class="small">Cancel</button>
+    </div>
+  `;
+  
+  let selectedMaterial = null;
+  
+  // Initialize button states
+  updateCultivateButtonStates();
+  
+  // Set up event listeners
+  document.getElementById('cultivateWood').onclick = () => { toggleCultivateMaterial('wood'); };
+  document.getElementById('cultivateStone').onclick = () => { toggleCultivateMaterial('stone'); };
+  document.getElementById('cultivateClay').onclick = () => { toggleCultivateMaterial('clay'); };
+  
+  document.getElementById('cultivateConfirm').onclick = () => {
+    if (selectedMaterial) {
+      overlay.style.display='none';
+      completeCultivation(p, targetIndex, selectedMaterial);
+    }
+  };
+  
+  document.getElementById('cultivateCancel').onclick = () => { 
+    overlay.style.display='none'; 
+    cultivateSelecting = false;
+    document.getElementById('btnCancelSelect').style.display='none';
+    document.querySelectorAll('.cell').forEach(c=>c.classList.remove('highlight'));
+    document.querySelectorAll('.cell').forEach(c=>c.classList.remove('cultivate-available'));
+  };
+  
+  function toggleCultivateMaterial(material) {
+    if (selectedMaterial === material) {
+      // Clicking selected material - unselect it
+      selectedMaterial = null;
+    } else {
+      selectedMaterial = material;
+    }
+    updateCultivateButtonStates();
+  }
+  
+  function updateCultivateButtonStates() {
+    // Reset all buttons
+    document.querySelectorAll('#cultivateMaterialButtons button').forEach(btn => {
+      btn.classList.remove('selected');
+      btn.classList.remove('disabled');
+    });
+    
+    // Disable buttons for materials the player doesn't have
+    if ((p.resources.wood || 0) < 1) document.getElementById('cultivateWood').classList.add('disabled');
+    if ((p.resources.stone || 0) < 1) document.getElementById('cultivateStone').classList.add('disabled');
+    if ((p.resources.clay || 0) < 1) document.getElementById('cultivateClay').classList.add('disabled');
+    
+    // Highlight selected button
+    if (selectedMaterial === 'wood') document.getElementById('cultivateWood').classList.add('selected');
+    if (selectedMaterial === 'stone') document.getElementById('cultivateStone').classList.add('selected');
+    if (selectedMaterial === 'clay') document.getElementById('cultivateClay').classList.add('selected');
+    
+    // Enable/disable confirm button
+    const confirmBtn = document.getElementById('cultivateConfirm');
+    if (selectedMaterial) {
+      confirmBtn.disabled = false;
+      confirmBtn.classList.remove('disabled');
+    } else {
+      confirmBtn.disabled = true;
+      confirmBtn.classList.add('disabled');
+    }
+  }
+}
+
+function completeCultivation(p, targetIndex, material) {
+  // Deduct material
+  p.resources[material] -= 1;
+  p.manpower--;
+  
+  // Add the new plot
+  p.plots.push({cellIndex: targetIndex, crop: null});
+  
+  // Reset cultivate state
+  cultivateSelecting = false;
+  document.getElementById('btnCancelSelect').style.display='none';
+  document.querySelectorAll('.cell').forEach(c=>c.classList.remove('highlight'));
+  document.querySelectorAll('.cell').forEach(c=>c.classList.remove('cultivate-available'));
+  
+  log(`${p.name} cultivated a new plot at ${targetIndex} using 1 ${material}`);
+  render();
+}
+
+function cancelCultivateSelection(){
+  if(cultivateSelecting){
+    cultivateSelecting = false;
+    document.getElementById('btnCancelSelect').style.display='none';
+    document.querySelectorAll('.cell').forEach(c=>c.classList.remove('highlight'));
+    document.querySelectorAll('.cell').forEach(c=>c.classList.remove('cultivate-available'));
+    log(`${players[currentPlayerIndex].name} cancelled cultivate selection`);
+    render();
+  }
+}
+
+function getGrowth(seed){ const map={wheat:4,vegetable:1,tomato:3,potato:3,corn:3}; return map[seed]||3; }
+
+// Build Defenses with material selection
+function buildDefensesWithSelection(){
+  const p = players[currentPlayerIndex];
+  
+  // Check if player has enough total materials (6 total)
+  const totalMaterials = (p.resources.wood || 0) + (p.resources.stone || 0) + (p.resources.clay || 0);
+  if (totalMaterials < 6) {
+    alert(`Not enough materials. You need 6 total materials. You have: Wood ${p.resources.wood || 0}, Stone ${p.resources.stone || 0}, Clay ${p.resources.clay || 0}`);
+    return;
+  }
+  
+  // Store player's resources for the popup
+  const playerWood = p.resources.wood || 0;
+  const playerStone = p.resources.stone || 0;
+  const playerClay = p.resources.clay || 0;
+  
+  // Show material selection popup
+  overlay.style.display='flex';
+  overlayContent.innerHTML = `
+    <div style="font-weight:700;margin-bottom:8px">Build Defenses - Choose Materials</div>
+    <div class="note">Total needed: 6 materials (4 of one type + 2 of another)</div>
+    
+    <div style="margin-top:12px">
+      <div style="margin-bottom:6px"><strong>Choose material for 4 units:</strong></div>
+      <div style="display:flex;gap:6px;margin-bottom:12px" id="material4Buttons">
+        <button id="selectWood4" class="small">Wood (${playerWood})</button>
+        <button id="selectStone4" class="small">Stone (${playerStone})</button>
+        <button id="selectClay4" class="small">Clay (${playerClay})</button>
+      </div>
+      
+      <div style="margin-bottom:6px"><strong>Choose material for 2 units:</strong></div>
+      <div style="display:flex;gap:6px" id="material2Buttons">
+        <button id="selectWood2" class="small">Wood (${playerWood})</button>
+        <button id="selectStone2" class="small">Stone (${playerStone})</button>
+        <button id="selectClay2" class="small">Clay (${playerClay})</button>
+      </div>
+    </div>
+    
+    <div style="margin-top:12px;font-size:12px;color:var(--muted)">
+      Click a selected material again to unselect it.<br>
+      Darker buttons cannot be selected.
+    </div>
+    
+    <div style="margin-top:12px">
+      <button id="buildConfirm" class="small" disabled>Build Defenses</button>
+      <button id="cancelBuild" class="small">Cancel</button>
+    </div>
+  `;
+  
+  let selectedMaterial4 = null;
+  let selectedMaterial2 = null;
+  
+  // Initialize button states
+  updateButtonStates();
+  
+  // Set up event listeners for material selection
+  document.getElementById('selectWood4').onclick = () => { toggleMaterial('wood', 4); };
+  document.getElementById('selectStone4').onclick = () => { toggleMaterial('stone', 4); };
+  document.getElementById('selectClay4').onclick = () => { toggleMaterial('clay', 4); };
+  
+  document.getElementById('selectWood2').onclick = () => { toggleMaterial('wood', 2); };
+  document.getElementById('selectStone2').onclick = () => { toggleMaterial('stone', 2); };
+  document.getElementById('selectClay2').onclick = () => { toggleMaterial('clay', 2); };
+  
+  document.getElementById('buildConfirm').onclick = () => {
+    if (selectedMaterial4 && selectedMaterial2) {
+      overlay.style.display='none';
+      // First deduct materials, then show plot selection
+      deductMaterialsAndPlaceDefense(selectedMaterial4, selectedMaterial2);
+    }
+  };
+  
+  document.getElementById('cancelBuild').onclick = () => { overlay.style.display='none'; };
+  
+  function toggleMaterial(material, amount) {
+    if (amount === 4) {
+      if (selectedMaterial4 === material) {
+        // Clicking selected material - unselect it
+        selectedMaterial4 = null;
+      } else {
+        selectedMaterial4 = material;
+      }
+    } else {
+      if (selectedMaterial2 === material) {
+        // Clicking selected material - unselect it
+        selectedMaterial2 = null;
+      } else {
+        selectedMaterial2 = material;
+      }
+    }
+    updateButtonStates();
+  }
+  
+  function updateButtonStates() {
+    // Reset all buttons
+    document.querySelectorAll('#material4Buttons button, #material2Buttons button').forEach(btn => {
+      btn.classList.remove('selected');
+      btn.classList.remove('disabled');
+    });
+    
+    // Check which materials have enough for 4 units
+    if (playerWood < 4) document.getElementById('selectWood4').classList.add('disabled');
+    if (playerStone < 4) document.getElementById('selectStone4').classList.add('disabled');
+    if (playerClay < 4) document.getElementById('selectClay4').classList.add('disabled');
+    
+    // Check which materials have enough for 2 units (considering selection for 4 units)
+    // If a material is selected for 4 units, check if there's enough left for 2 units
+    if (selectedMaterial4 === 'wood') {
+      const woodLeft = playerWood - 4;
+      if (woodLeft < 2) {
+        document.getElementById('selectWood2').classList.add('disabled');
+      }
+    }
+    if (selectedMaterial4 === 'stone') {
+      const stoneLeft = playerStone - 4;
+      if (stoneLeft < 2) {
+        document.getElementById('selectStone2').classList.add('disabled');
+      }
+    }
+    if (selectedMaterial4 === 'clay') {
+      const clayLeft = playerClay - 4;
+      if (clayLeft < 2) {
+        document.getElementById('selectClay2').classList.add('disabled');
+      }
+    }
+    
+    // Also check base availability for 2 units (without considering 4-unit selection)
+    if (playerWood < 2) document.getElementById('selectWood2').classList.add('disabled');
+    if (playerStone < 2) document.getElementById('selectStone2').classList.add('disabled');
+    if (playerClay < 2) document.getElementById('selectClay2').classList.add('disabled');
+    
+    // If 2 units is selected first, check if enough left for 4 units
+    if (selectedMaterial2 === 'wood') {
+      const woodLeft = playerWood - 2;
+      if (woodLeft < 4) {
+        document.getElementById('selectWood4').classList.add('disabled');
+      }
+    }
+    if (selectedMaterial2 === 'stone') {
+      const stoneLeft = playerStone - 2;
+      if (stoneLeft < 4) {
+        document.getElementById('selectStone4').classList.add('disabled');
+      }
+    }
+    if (selectedMaterial2 === 'clay') {
+      const clayLeft = playerClay - 2;
+      if (clayLeft < 4) {
+        document.getElementById('selectClay4').classList.add('disabled');
+      }
+    }
+    
+    // Highlight selected buttons
+    if (selectedMaterial4 === 'wood') document.getElementById('selectWood4').classList.add('selected');
+    if (selectedMaterial4 === 'stone') document.getElementById('selectStone4').classList.add('selected');
+    if (selectedMaterial4 === 'clay') document.getElementById('selectClay4').classList.add('selected');
+    
+    if (selectedMaterial2 === 'wood') document.getElementById('selectWood2').classList.add('selected');
+    if (selectedMaterial2 === 'stone') document.getElementById('selectStone2').classList.add('selected');
+    if (selectedMaterial2 === 'clay') document.getElementById('selectClay2').classList.add('selected');
+    
+    // Enable/disable build button
+    const buildBtn = document.getElementById('buildConfirm');
+    if (selectedMaterial4 && selectedMaterial2) {
+      // Check if materials are different OR if the player has enough of the same material for both
+      if (selectedMaterial4 !== selectedMaterial2) {
+        buildBtn.disabled = false;
+        buildBtn.classList.remove('disabled');
+      } else {
+        // Same material selected - check if player has enough for both (4+2=6)
+        const totalNeeded = 6;
+        const hasEnough = 
+          (selectedMaterial4 === 'wood' && playerWood >= totalNeeded) ||
+          (selectedMaterial4 === 'stone' && playerStone >= totalNeeded) ||
+          (selectedMaterial4 === 'clay' && playerClay >= totalNeeded);
+        
+        if (hasEnough) {
+          buildBtn.disabled = false;
+          buildBtn.classList.remove('disabled');
+        } else {
+          buildBtn.disabled = true;
+          buildBtn.classList.add('disabled');
+        }
+      }
+    } else {
+      buildBtn.disabled = true;
+      buildBtn.classList.add('disabled');
+    }
+  }
+}
+
+function deductMaterialsAndPlaceDefense(material4, material2) {
+  const p = players[currentPlayerIndex];
+  
+  // Check if we have enough resources
+  let totalNeeded4 = (material4 === material2) ? 6 : 4;
+  let totalNeeded2 = (material4 === material2) ? 0 : 2;
+  
+  if ((p.resources[material4] || 0) < totalNeeded4) {
+    alert('Not enough materials to build defenses');
+    render();
+    return;
+  }
+  
+  if (material4 !== material2 && (p.resources[material2] || 0) < totalNeeded2) {
+    alert('Not enough materials to build defenses');
+    render();
+    return;
+  }
+  
+  // Deduct materials from player's inventory
+  p.resources[material4] -= totalNeeded4;
+  if (material4 !== material2) {
+    p.resources[material2] -= totalNeeded2;
+  }
+  
+  // Deduct manpower
+  p.manpower--;
+  
+  if (material4 === material2) {
+    log(`${p.name} used 6 ${material4} to build a defense`);
+  } else {
+    log(`${p.name} used 4 ${material4} + 2 ${material2} to build a defense`);
+  }
+  
+  // Now show plot selection for defense placement
+  showDefensePlacement();
+}
+
+function showDefensePlacement() {
+  const p = players[currentPlayerIndex];
+  
+  // Check if player has any plots to defend
+  if (p.plots.length === 0) {
+    alert('You have no plots to defend!');
+    render();
+    return;
+  }
+  
+  // Check if all plots already have defenses
+  const plotsWithoutDefenses = p.plots.filter(plot => 
+    !p.defenses.some(defense => defense.cellIndex === plot.cellIndex)
+  );
+  
+  if (plotsWithoutDefenses.length === 0) {
+    alert('All your plots already have defenses!');
+    render();
+    return;
+  }
+  
+  // Highlight player's plots that don't have defenses
+  document.querySelectorAll('.cell').forEach(cell => {
+    const index = parseInt(cell.dataset.index);
+    const isPlayerPlot = p.plots.some(plot => plot.cellIndex === index);
+    const hasDefense = p.defenses.some(defense => defense.cellIndex === index);
+    
+    if (isPlayerPlot && !hasDefense) {
+      cell.classList.add('highlight');
+    }
+  });
+  
+  defensePlacing = true;
+  log(`${p.name}, select a plot to place your defense (life: ${numPlayers})`);
+}
+
+// Render action buttons (manpower-required)
+function renderActions(){
+  const container = document.getElementById('actionButtons'); container.innerHTML='';
+  const p = players[currentPlayerIndex];
+
+  // Harvest
+  const canHarvest = p.plots.some(pl=>pl.crop && pl.crop.growthRemaining<=0);
+  const btnHarvest = document.createElement('button'); btnHarvest.className='small'; btnHarvest.innerText='Harvest Crops';
+  if(!canHarvest||phase!=='action') btnHarvest.classList.add('disabled');
+  btnHarvest.onclick = ()=>{
+    if(!canHarvest) return;
+    if(p.manpower<=0){ alert('No manpower'); return; }
+    p.manpower--;
+    let gained=0;
+    p.plots.forEach(pl=>{
+      if(pl.crop && pl.crop.growthRemaining<=0){
+        const f = {wheat:4,vegetable:1,tomato:3,potato:3,corn:3}[pl.crop.type]||0;
+        p.resources.food = (p.resources.food||0) + f;
+        gained += f;
+        pl.crop = null;
+      }
+    });
+    log(`${p.name} harvested and gained ${gained} food`);
+    render();
+  };
+  container.appendChild(btnHarvest);
+
+  // Water
+  const hasAnyCrop = p.plots.some(pl=>pl.crop);
+  const btnWater = document.createElement('button'); btnWater.className='small'; btnWater.innerText='Water Crops (-1 growth)';
+  if(!hasAnyCrop||phase!=='action') btnWater.classList.add('disabled');
+  btnWater.onclick = ()=>{
+    if(!hasAnyCrop) return;
+    if(p.manpower<=0){ alert('No manpower'); return; }
+    p.manpower--;
+    p.plots.forEach(pl=>{ if(pl.crop) pl.crop.growthRemaining = Math.max(0,pl.crop.growthRemaining-1); });
+    log(`${p.name} watered crops (-1 growth)`);
+    render();
+  };
+  container.appendChild(btnWater);
+
+  // Cultivate
+  const btnCult = document.createElement('button'); 
+  btnCult.className='small'; 
+  btnCult.innerText='Cultivate Plot (1 wood OR stone OR clay)';
+  if(phase!=='action') btnCult.classList.add('disabled');
+  btnCult.onclick = ()=>{
+    const p = players[currentPlayerIndex];
+    const gridSize = getGridSize();
+    
+    // Check resources BEFORE letting player select plot location
+    const hasWood = (p.resources.wood || 0) >= 1;
+    const hasStone = (p.resources.stone || 0) >= 1;
+    const hasClay = (p.resources.clay || 0) >= 1;
+    
+    if (!hasWood && !hasStone && !hasClay) {
+      alert('Not enough materials — need 1 wood, 1 stone, OR 1 clay');
+      return;
+    }
+    
+    if(p.manpower<=0){ 
+      alert('No manpower'); 
+      return; 
+    }
+    
+    // Find available adjacency cells
+    const totalCells = getTotalCells();
+    const avail = [...Array(totalCells).keys()].filter(i=> 
+      !players.some(pl=>pl.plots.some(x=>x.cellIndex===i)) &&
+      p.plots.some(existing=>{
+        const r1=Math.floor(existing.cellIndex/gridSize), c1=existing.cellIndex%gridSize;
+        const r2=Math.floor(i/gridSize), c2=i%gridSize;
+        return Math.abs(r1-r2)+Math.abs(c1-c2)===1;
+      })
+    );
+    
+    if(avail.length===0){
+      alert('No valid expansion tiles available');
+      return;
+    }
+    
+    // Set cultivate selection mode
+    cultivateSelecting = true;
+    
+    // Highlight available cells with a special class for better hover
+    document.querySelectorAll('.cell').forEach(c=>{
+      c.classList.remove('highlight');
+      c.classList.remove('cultivate-available');
+      if(avail.includes(parseInt(c.dataset.index))) {
+        c.classList.add('highlight');
+        c.classList.add('cultivate-available');
+      }
+    });
+    
+    document.getElementById('btnCancelSelect').style.display='inline-block';
+    log(`${p.name} is selecting where to cultivate (adjacent required)`);
+  };
+  container.appendChild(btnCult);
+
+  // Build Defenses
+  const btnDef = document.createElement('button'); 
+  btnDef.className='small'; 
+  btnDef.innerText='Build Defenses (4+2 materials)';
+  if(phase!=='action') btnDef.classList.add('disabled');
+  btnDef.onclick = ()=>{
+    if(p.manpower<=0){ alert('No manpower'); return; }
+    buildDefensesWithSelection();
+  };
+  container.appendChild(btnDef);
+
+  // Apply chemical fertilizer - UPDATED TEXT
+  const btnChem = document.createElement('button'); 
+  btnChem.className='small'; 
+  btnChem.innerText = 'Apply Chemical Fertilizer (1 chemical)';
+
+  const hasGrowableCrop = p.plots.some(pl => pl.crop && pl.crop.growthRemaining > 0);
+
+  // Disable button if no growable crop
+  if(!hasGrowableCrop || phase!=='action') btnChem.classList.add('disabled');
+
+  btnChem.onclick = ()=>{
+    if(!hasGrowableCrop){ alert('No crop needs fertilizer'); return; }
+    if((p.resources.chem||0)<=0){ alert('No chemical fertilizer'); return; }
+    if(p.manpower<=0){ alert('No manpower'); return; }
+
+    p.resources.chem--;
+    p.manpower--;
+    p.plots.forEach(pl=>{
+      if(pl.crop && pl.crop.growthRemaining > 0){
+        pl.crop.growthRemaining = Math.max(0, pl.crop.growthRemaining - 2);
+      }
+    });
+
+    log(`${p.name} applied chemical fertilizer (-2 growth to growing crops)`);
+    render();
+  };
+  container.appendChild(btnChem);
+}
+
+// drawResources with popup - UPDATED to use resource deck
+function drawResources(){
+  const p = players[currentPlayerIndex];
+  
+  // Draw 2 resources from the deck
+  const drawnResources = drawFromResourceDeck(2);
+  
+  if (drawnResources.length === 0) {
+    alert('Resource deck is empty!');
+    return;
+  }
+  
+  // Add resources to player
+  drawnResources.forEach(resource => {
+    p.resources[resource] = (p.resources[resource] || 0) + 1;
+  });
+  
+  // Show popup with what was drawn
+  showDrawPopup(drawnResources);
+}
+
+// New function to show draw results
+function showDrawPopup(resources) {
+  const resourceNames = resources.map(resource => {
+    switch(resource) {
+      case 'wheat_seed': return 'Wheat Seed';
+      case 'potato_seed': return 'Potato Seed';
+      case 'tomato_seed': return 'Tomato Seed';
+      case 'vegetable_seed': return 'Vegetable Seed';
+      case 'corn_seed': return 'Corn Seed';
+      case 'chem': return 'Chemical Fertilizer';
+      case 'energy': return 'Energy';
+      default: return resource;
+    }
+  });
+  
+  overlay.style.display='flex';
+  overlayContent.innerHTML = `
+    <div style="font-weight:700;margin-bottom:8px">Draw Results</div>
+    <div class="note">You drew:</div>
+    <div style="margin-top:12px;padding:8px;background:#071a1a;border-radius:6px">
+      ${resourceNames.map(r => `<div style="margin:4px 0">• ${r}</div>`).join('')}
+    </div>
+    <div style="margin-top:12px">
+      <button id="closeDrawPopup" class="small">OK</button>
+    </div>
+  `;
+  
+  document.getElementById('closeDrawPopup').onclick = () => {
+    overlay.style.display='none';
+    render();
+  };
+}
+
+// Non-manpower handlers
+document.getElementById('btnDraw').onclick = ()=>{
+  if(phase!=='draw'){ alert('Draw allowed only in Draw Phase'); return; }
+  if(drawTakenByPlayer[currentPlayerIndex]){ alert('You already drew this round'); return; }
+  drawResources();
+  drawTakenByPlayer[currentPlayerIndex] = true;
+  log(`${players[currentPlayerIndex].name} drew 2 resources`);
+  // Don't call render() here - it will be called when popup closes
+};
+
+document.getElementById('btnExchangeEnergy').onclick = ()=>{
+  const p = players[currentPlayerIndex];
+  if((p.resources.energy||0) < 2){ alert('Need 2 energy'); return; }
+  p.resources.energy -= 2;
+  p.maxManpower += 1; // permanent increase
+  p.manpower += 1; // immediate
+  log(`${p.name} exchanged 2 energy -> +1 permanent manpower (now max ${p.maxManpower})`);
+  render();
+};
+
+document.getElementById('btnBuyTech').onclick = ()=>{
+  const p = players[currentPlayerIndex];
+  if((p.resources.energy||0) < 3){ alert('Need 3 energy'); return; }
+  if(techDeck.length===0){ alert('Tech deck empty'); return; }
+  p.resources.energy -= 3;
+  const card = techDeck.pop();
+  p.pendingTech = card;
+  log(`${p.name} bought tech ${card.name} (will activate in round ${round + 1})`);
+  render();
+};
+
+// Rules button handler
+document.getElementById('btnRules').onclick = showRules;
+
+// End turn button: behavior depends on phase
+document.getElementById('btnEndTurn').onclick = ()=>{
+  if(phase==='draw'){
+    drawTakenByPlayer[currentPlayerIndex] = !!drawTakenByPlayer[currentPlayerIndex]; // allow skip
+    
+    // Find next player who hasn't drawn, starting from current
+    let nextIndex = (currentPlayerIndex + 1) % numPlayers;
+    let startIndex = nextIndex;
+    
+    while(true) {
+      // If this player hasn't drawn, make them current
+      if(!drawTakenByPlayer[nextIndex]) {
+        currentPlayerIndex = nextIndex;
+        render();
+        return;
+      }
+      
+      // Move to next player
+      nextIndex = (nextIndex + 1) % numPlayers;
+      
+      // If we've checked all players, break
+      if(nextIndex === startIndex) break;
+    }
+    
+    // All players have drawn - move to action phase with the round's starting player
+    phase='action';
+    currentPlayerIndex = roundStartingPlayerIndex;
+    actionDoneByPlayer = Array(numPlayers).fill(false);
+    log('Action Phase started');
+    render();
+    return;
+  }
+
+  if(phase==='action'){
+    actionDoneByPlayer[currentPlayerIndex] = true;
+    // clear any cell highlights for cultivate
+    document.querySelectorAll('.cell').forEach(c=>c.classList.remove('highlight'));
+    document.querySelectorAll('.cell').forEach(c=>c.classList.remove('cultivate-available'));
+    cultivateSelecting = false;
+    defensePlacing = false;
+    document.getElementById('btnCancelSelect').style.display='none';
+    
+    // Find next player who hasn't finished actions, starting from current
+    let nextIndex = (currentPlayerIndex + 1) % numPlayers;
+    let startIndex = nextIndex;
+    
+    while(true) {
+      // If this player hasn't finished actions, make them current
+      if(!actionDoneByPlayer[nextIndex]) {
+        currentPlayerIndex = nextIndex;
+        render();
+        return;
+      }
+      
+      // Move to next player
+      nextIndex = (nextIndex + 1) % numPlayers;
+      
+      // If we've checked all players, break
+      if(nextIndex === startIndex) break;
+    }
+    
+    // all players finished action phase -> event or feeding or next round
+    if(round>=5){
+      phase='event'; render(); log('Event Phase starting'); resolveEvents(); return;
+    }
+    if([4,7,9,10].includes(round)){
+      phase='feeding'; render(); feedingPhase(); roundAdvance(); return;
+    }
+    // otherwise advance round
+    roundAdvance();
+    return;
+  }
+};
+
+// Cancel selection (cultivate)
+document.getElementById('btnCancelSelect').onclick = ()=> cancelCultivateSelection();
+document.getElementById('btnClearLog').onclick = ()=> logEl.innerHTML = '';
+
+// Start round initialization after placement
+function startRoundInitialization(){
+  drawTakenByPlayer = Array(numPlayers).fill(false);
+  actionDoneByPlayer = Array(numPlayers).fill(false);
+  // phase is already set to draw
+  render();
+}
+
+// Event resolution (each player in order draws one event and resolves)
+function resolveEvents(){
+  if(round < 5) return;
+  
+  log('--- EVENT PHASE STARTED ---');
+  
+  // Process events for all players in order
+  processNextEvent(0);
+}
+
+function processNextEvent(playerIndex){
+  if(playerIndex >= players.length){
+    // All players have had their events
+    log('--- EVENT PHASE COMPLETED ---');
+    
+    // Check if we need feeding phase or next round
+    setTimeout(() => {
+      if([4,7,9,10].includes(round)){
+        phase='feeding'; 
+        render(); 
+        feedingPhase(); 
+        roundAdvance();
+      } else {
+        roundAdvance();
+      }
+    }, 1000);
+    return;
+  }
+  
+  const p = players[playerIndex];
+  const card = eventDeck.pop();
+  
+  if(!card){ 
+    log(`No more event cards for ${p.name}`); 
+    processNextEvent(playerIndex + 1);
+    return; 
+  }
+  
+  log(`${p.name} drew event: ${card.name}`);
+  
+  // Reset line orientation to horizontal
+  lineEventOrientation = 'horizontal';
+  
+  // Show popup for EVERY event (even Cloudy)
+  overlay.style.display='flex';
+  
+  if(card.name.includes('line') || card.name.includes('3x3')){
+    // Events that need targeting
+    overlayContent.innerHTML = `
+      <div style="font-weight:700;margin-bottom:8px">${p.name} — ${card.name}</div>
+      <div class="note">Click OK, then click on the grid to choose target location.</div>
+      <div class="note" style="color:#9ae6b4">Hover over cells to preview the affected area</div>
+      ${card.name.includes('line') ? '<div class="note" style="color:#9ae6b4">Right-click on grid cells to toggle between horizontal and vertical lines</div>' : ''}
+      <div style="margin-top:8px">
+        <button id="evStartTarget" class="small">OK - Choose Location</button>
+      </div>
+    `;
+    
+    document.getElementById('evStartTarget').onclick = ()=>{
+      overlay.style.display='none';
+      eventSelecting = true;
+      eventSelectingCard = {
+        owner: p, 
+        card: card,
+        nextPlayerIndex: playerIndex + 1
+      };
+      
+      // Add orientation indicator to the UI for line events
+      if(card.name.includes('line')) {
+        const boardPanel = document.querySelector('.panel:has(.grid)');
+        if(boardPanel) {
+          const orientationIndicator = document.createElement('div');
+          orientationIndicator.id = 'orientationIndicator';
+          orientationIndicator.style.cssText = 'margin-top:8px;text-align:center;font-size:12px;color:#9ae6b4;';
+          orientationIndicator.textContent = `Line: ${lineEventOrientation} (Right-click to change)`;
+          boardPanel.appendChild(orientationIndicator);
+        }
+      }
+      
+      log(`${p.name} is choosing location for ${card.name}`);
+      render();
+    };
+    
+  } else {
+    // Events that don't need targeting (Cloudy, etc.)
+    overlayContent.innerHTML = `
+      <div style="font-weight:700;margin-bottom:8px">${p.name} — ${card.name}</div>
+      <div class="note">This event has automatic effect.</div>
+      <div style="margin-top:8px">
+        <button id="evApplyAuto" class="small">Apply Event</button>
+      </div>
+    `;
+    
+    document.getElementById('evApplyAuto').onclick = ()=>{
+      overlay.style.display='none';
+      
+      // Apply the event immediately (Cloudy does nothing but still processes)
+      applyEventToPlayer(p, card, null);
+      
+      // Move to next player after a short delay
+      setTimeout(() => {
+        processNextEvent(playerIndex + 1);
+      }, 800);
+    };
+  }
+}
+
+// apply event effect for ALL players' plots in the targeted area - UPDATED for line orientation
+function applyEventToPlayer(triggerPlayer, card, index){
+  log(`${triggerPlayer.name} triggered: ${card.name} at cell ${index !== null ? index : 'all'}`);
+  
+  if(card.name.startsWith('Flood')){
+    if(card.name.includes('all')){
+      // Flood (all) affects all players
+      players.forEach(p => {
+        p.plots.forEach(pl => { 
+          if(pl.crop) {
+            // Check if this plot has a defense
+            const defense = p.defenses.find(d => d.cellIndex === pl.cellIndex);
+            if(defense && defense.life > 0){
+              // Defense absorbs the flood
+              defense.life--;
+              log(`${p.name}'s defense at plot ${pl.cellIndex} absorbed Flood (life: ${defense.life})`);
+              
+              // Remove defense if life reaches 0
+              if(defense.life <= 0){
+                p.defenses = p.defenses.filter(d => d.cellIndex !== pl.cellIndex);
+                log(`${p.name}'s defense at plot ${pl.cellIndex} was destroyed`);
+              }
+            } else {
+              // No defense or defense destroyed - crop is lost
+              log(`${p.name} lost crop at plot ${pl.cellIndex} to Flood`);
+              pl.crop = null; 
+            }
+          }
+        });
+      });
+      log(`Flood (all): All crops damaged unless defended`);
+    } else {
+      // Flood (line) - affects specific row or column
+      if(index === null){ 
+        log(`${triggerPlayer.name} had no target for Flood(line)`); 
+        return; 
+      }
+      const gridSize = getGridSize();
+      
+      players.forEach(p => {
+        p.plots.forEach(pl => {
+          let affected = false;
+          
+          if(lineEventOrientation === 'horizontal') {
+            // Horizontal line - same row
+            affected = Math.floor(pl.cellIndex/gridSize) === Math.floor(index/gridSize);
+          } else {
+            // Vertical line - same column
+            affected = (pl.cellIndex % gridSize) === (index % gridSize);
+          }
+          
+          if(pl.crop && affected) {
+            // Check if this plot has a defense
+            const defense = p.defenses.find(d => d.cellIndex === pl.cellIndex);
+            if(defense && defense.life > 0){
+              // Defense absorbs the flood
+              defense.life--;
+              if(lineEventOrientation === 'horizontal') {
+                log(`${p.name}'s defense at plot ${pl.cellIndex} absorbed Flood in row ${Math.floor(index/gridSize)} (life: ${defense.life})`);
+              } else {
+                log(`${p.name}'s defense at plot ${pl.cellIndex} absorbed Flood in column ${index % gridSize} (life: ${defense.life})`);
+              }
+              
+              // Remove defense if life reaches 0
+              if(defense.life <= 0){
+                p.defenses = p.defenses.filter(d => d.cellIndex !== pl.cellIndex);
+                log(`${p.name}'s defense at plot ${pl.cellIndex} was destroyed`);
+              }
+            } else {
+              // No defense or defense destroyed - crop is lost
+              pl.crop = null;
+              if(lineEventOrientation === 'horizontal') {
+                log(`${p.name} lost crop at plot ${pl.cellIndex} in row ${Math.floor(index/gridSize)} to Flood`);
+              } else {
+                log(`${p.name} lost crop at plot ${pl.cellIndex} in column ${index % gridSize} to Flood`);
+              }
+            }
+          }
+        });
+      });
+      
+      if(lineEventOrientation === 'horizontal') {
+        log(`Flood at row ${Math.floor(index/gridSize)} (horizontal): crops in that row damaged unless defended`);
+      } else {
+        log(`Flood at column ${index % gridSize} (vertical): crops in that column damaged unless defended`);
+      }
+    }
+  } 
+  else if(card.name.startsWith('Ice Roar')){
+    if(card.name.includes('all')){
+      players.forEach(p => {
+        p.plots.forEach(pl => { 
+          if(pl.crop && pl.crop.growthRemaining > 0) { // Only affect crops that are NOT mature
+            // Check if this plot has a defense
+            const defense = p.defenses.find(d => d.cellIndex === pl.cellIndex);
+            if(defense && defense.life > 0){
+              // Defense absorbs the Ice Roar
+              defense.life--;
+              log(`${p.name}'s defense at plot ${pl.cellIndex} absorbed Ice Roar (life: ${defense.life})`);
+              
+              // Remove defense if life reaches 0
+              if(defense.life <= 0){
+                p.defenses = p.defenses.filter(d => d.cellIndex !== pl.cellIndex);
+                log(`${p.name}'s defense at plot ${pl.cellIndex} was destroyed`);
+              }
+            } else {
+              // No defense or defense destroyed - crop growth extended
+              pl.crop.growthRemaining += 1;
+              log(`${p.name}'s crop at ${pl.cellIndex} growth extended +1 (now ${pl.crop.growthRemaining})`);
+            }
+          } else if(pl.crop && pl.crop.growthRemaining <= 0) {
+            // Mature crops are not affected by Ice Roar
+            log(`${p.name}'s mature crop at ${pl.cellIndex} not affected by Ice Roar`);
+          }
+        });
+      });
+      log(`Ice Roar (all): Growing crops extended +1 unless defended (mature crops not affected)`);
+    } else {
+      if(index === null) return;
+      const gridSize = getGridSize();
+      const centerR = Math.floor(index/gridSize), centerC = index % gridSize;
+      const affectedCells = [];
+      
+      // Get all cells in 3x3 area
+      for(let dr = -1; dr <= 1; dr++) {
+        for(let dc = -1; dc <= 1; dc++) {
+          const rr = centerR + dr, cc = centerC + dc;
+          if(rr >= 0 && rr < gridSize && cc >= 0 && cc < gridSize) {
+            affectedCells.push(rr * gridSize + cc);
+          }
+        }
+      }
+      
+      players.forEach(p => {
+        p.plots.forEach(pl => {
+          if(pl.crop && affectedCells.includes(pl.cellIndex)) {
+            if(pl.crop.growthRemaining > 0) { // Only affect crops that are NOT mature
+              // Check if this plot has a defense
+              const defense = p.defenses.find(d => d.cellIndex === pl.cellIndex);
+              if(defense && defense.life > 0){
+                // Defense absorbs the Ice Roar
+                defense.life--;
+                log(`${p.name}'s defense at plot ${pl.cellIndex} absorbed Ice Roar in 3x3 area (life: ${defense.life})`);
+                
+                // Remove defense if life reaches 0
+                if(defense.life <= 0){
+                  p.defenses = p.defenses.filter(d => d.cellIndex !== pl.cellIndex);
+                  log(`${p.name}'s defense at plot ${pl.cellIndex} was destroyed`);
+                }
+              } else {
+                // No defense or defense destroyed - crop growth extended
+                pl.crop.growthRemaining += 1;
+                log(`${p.name}'s crop at ${pl.cellIndex} growth extended +1 (now ${pl.crop.growthRemaining})`);
+              }
+            } else if(pl.crop.growthRemaining <= 0) {
+              // Mature crops are not affected by Ice Roar
+              log(`${p.name}'s mature crop at ${pl.cellIndex} not affected by Ice Roar`);
+            }
+          }
+        });
+      });
+      log(`Ice Roar (3x3) at (${centerR},${centerC}): growing crops extended +1 (mature crops not affected)`);
+    }
+  } 
+  else if(card.name.startsWith('Rain')){
+    if(card.name.includes('all')){
+      // Good event - affects all crops regardless of defenses
+      players.forEach(p => {
+        p.plots.forEach(pl => {
+          if(pl.crop) {
+            pl.crop.growthRemaining = Math.max(0, pl.crop.growthRemaining - 1);
+            log(`${p.name}'s crop at ${pl.cellIndex} growth -1 (now ${pl.crop.growthRemaining})`);
+          }
+        });
+      });
+      log(`Rain (all): All crops grow faster by -1 growth`);
+    } else {
+      if(index === null) return;
+      const gridSize = getGridSize();
+      const centerR = Math.floor(index/gridSize), centerC = index % gridSize;
+      const affectedCells = [];
+      
+      // Get all cells in 3x3 area
+      for(let dr = -1; dr <= 1; dr++) {
+        for(let dc = -1; dc <= 1; dc++) {
+          const rr = centerR + dr, cc = centerC + dc;
+          if(rr >= 0 && rr < gridSize && cc >= 0 && cc < gridSize) {
+            affectedCells.push(rr * gridSize + cc);
+          }
+        }
+      }
+      
+      players.forEach(p => {
+        p.plots.forEach(pl => {
+          if(pl.crop && affectedCells.includes(pl.cellIndex)) {
+            pl.crop.growthRemaining = Math.max(0, pl.crop.growthRemaining - 1);
+            log(`${p.name}'s crop at ${pl.cellIndex} growth -1 (now ${pl.crop.growthRemaining})`);
+          }
+        });
+      });
+      log(`Rain (3x3) at (${centerR},${centerC}): crops in 3x3 area grow faster by -1 growth`);
+    }
+  } 
+  else if(card.name.startsWith('Sunny')){
+    if(card.name.includes('all')){
+      // Good event - affects all crops regardless of defenses
+      players.forEach(p => {
+        p.plots.forEach(pl => {
+          if(pl.crop) {
+            pl.crop.growthRemaining = 0;
+            log(`${p.name}'s crop at ${pl.cellIndex} matured instantly`);
+          }
+        });
+      });
+      log(`Sunny Day (all): All crops matured instantly`);
+    } else {
+      // Sunny Day (line) - affects specific row or column
+      if(index === null){ 
+        log(`${triggerPlayer.name} had no target for Sunny Day(line)`); 
+        return; 
+      }
+      const gridSize = getGridSize();
+      
+      players.forEach(p => {
+        p.plots.forEach(pl => {
+          let affected = false;
+          
+          if(lineEventOrientation === 'horizontal') {
+            // Horizontal line - same row
+            affected = Math.floor(pl.cellIndex/gridSize) === Math.floor(index/gridSize);
+          } else {
+            // Vertical line - same column
+            affected = (pl.cellIndex % gridSize) === (index % gridSize);
+          }
+          
+          if(pl.crop && affected) {
+            pl.crop.growthRemaining = 0;
+            if(lineEventOrientation === 'horizontal') {
+              log(`${p.name}'s crop at ${pl.cellIndex} in row ${Math.floor(index/gridSize)} matured instantly`);
+            } else {
+              log(`${p.name}'s crop at ${pl.cellIndex} in column ${index % gridSize} matured instantly`);
+            }
+          }
+        });
+      });
+      
+      if(lineEventOrientation === 'horizontal') {
+        log(`Sunny Day (line) at row ${Math.floor(index/gridSize)} (horizontal): crops in that row matured instantly`);
+      } else {
+        log(`Sunny Day (line) at column ${index % gridSize} (vertical): crops in that column matured instantly`);
+      }
+    }
+  } 
+  else {
+    log(`${triggerPlayer.name}: Cloudy - nothing happens`);
+  }
+  
+  render();
+}
+
+// Feeding phase
+function feedingPhase(){
+  players.forEach(p=>{
+    const need = p.manpower * 2;
+    const have = p.resources.food || 0;
+    if(have >= need){ 
+      p.resources.food -= need; 
+      log(`${p.name} fed manpower (${need})`); 
+    } else { 
+      const lack = need - have; 
+      p.resources.food = 0; 
+      p.beggar += lack; 
+      log(`${p.name} lacked ${lack} food and receives ${lack} Beggar card(s)`); 
+    }
+  });
+  render();
+}
+
+// ACTIVATE PENDING TECHS - Called at the start of each round
+function activatePendingTechs() {
+  players.forEach(p => {
+    if(p.pendingTech) {
+      // Move pending tech to active techs
+      p.activeTechs.push(p.pendingTech);
+      log(`${p.name}'s ${p.pendingTech.name} is now active!`);
+      
+      // Apply immediate effect for passive techs
+      const tech = p.pendingTech;
+      if(tech.type === 'passive') {
+        if(tech.effect === 'wood') p.passive.wood += tech.value;
+        if(tech.effect === 'stone') p.passive.stone += tech.value;
+        if(tech.effect === 'clay') p.passive.clay += tech.value;
+        log(`${p.name} will gain ${tech.value} ${tech.effect} per round`);
+      }
+      
+      // Clear pending tech
+      p.pendingTech = null;
+    }
+  });
+}
+
+// APPLY AUTOMATIC TECH EFFECTS - Called during round advancement
+function applyAutomaticTechEffects() {
+  players.forEach(p => {
+    p.activeTechs.forEach(tech => {
+      if(tech.type === 'automatic') {
+        if(tech.effect === 'watering') {
+          // Watering Machine: automatically waters all plots
+          let watered = 0;
+          p.plots.forEach(pl => {
+            if(pl.crop && pl.crop.growthRemaining > 0) {
+              pl.crop.growthRemaining = Math.max(0, pl.crop.growthRemaining - 1);
+              watered++;
+            }
+          });
+          if(watered > 0) {
+            log(`${p.name}'s Watering Machine watered ${watered} crop(s)`);
+          }
+        }
+        if(tech.effect === 'harvest') {
+          // Harvester: automatically harvests mature crops
+          let harvested = 0;
+          let foodGained = 0;
+          p.plots.forEach(pl => {
+            if(pl.crop && pl.crop.growthRemaining <= 0) {
+              const f = {wheat:4,vegetable:1,tomato:3,potato:3,corn:3}[pl.crop.type]||0;
+              p.resources.food = (p.resources.food||0) + f;
+              foodGained += f;
+              pl.crop = null;
+              harvested++;
+            }
+          });
+          if(harvested > 0) {
+            log(`${p.name}'s Harvester automatically harvested ${harvested} crop(s) for ${foodGained} food`);
+          }
+        }
+      }
+    });
+  });
+}
+
+// round advance (called after appropriate phases)
+function roundAdvance(){
+  // FIRST: Activate any pending techs from previous round
+  activatePendingTechs();
+  
+  // ALWAYS accumulate resources to shared pool based on difficulty
+  const accumulationAmount = selectedDifficulty === 'normal' ? 1 : 2; // +1 for normal, +2 for hard
+  
+  for(const k of ['wood','stone','clay','food']){
+    sharedPool[k] = (sharedPool[k] || 0) + accumulationAmount;
+  }
+  
+  // Reset shared taken flags for new round
+  sharedTakenThisRound = {wood:false,stone:false,clay:false,food:false};
+  
+  // passive tech income
+  players.forEach(p=>{
+    p.resources.wood = (p.resources.wood||0) + (p.passive.wood||0);
+    p.resources.stone = (p.resources.stone||0) + (p.passive.stone||0);
+    p.resources.clay = (p.resources.clay||0) + (p.passive.clay||0);
+  });
+  
+  // natural crop growth decrement
+  players.forEach(p=> { 
+    p.plots.forEach(pl=>{ 
+      if(pl.crop) {
+        // Natural growth
+        pl.crop.growthRemaining = Math.max(0, pl.crop.growthRemaining-1);
+      }
+    }); 
+  });
+  
+  // APPLY AUTOMATIC TECH EFFECTS (Watering Machine and Harvester)
+  applyAutomaticTechEffects();
+  
+  // restore manpower to max
+  players.forEach(p=> p.manpower = p.maxManpower);
+  
+  // increment round (we already used round's phases)
+  round++; 
+  if(round > MAX_ROUNDS){ endGame(); return; }
+  
+  // Update starting player for the new round
+  updateStartingPlayerForNextRound();
+  
+  // reset per-round flags
+  drawTakenByPlayer = Array(numPlayers).fill(false);
+  actionDoneByPlayer = Array(numPlayers).fill(false);
+  
+  // go to draw phase automatically with the new starting player
+  phase = 'draw';
+  currentPlayerIndex = roundStartingPlayerIndex;
+  log(`Round ${round} started — Draw Phase (starting with ${players[currentPlayerIndex].name})`);
+  log(`Shared pool accumulates +${accumulationAmount} each round`);
+  render();
+}
+
+// final scoring & end
+function calculateScores(){
+  players.forEach(p=>{
+    let s = 0; 
+    s += p.manpower * 1; 
+    s += (p.resources.food||0) * 1; 
+    s += p.plots.length * 2; 
+    s += p.defenses.length * 3; // 3 points per defense
+    s += p.activeTechs.length * -2; 
+    s += (p.resources.chem||0) * -1; 
+    s += p.beggar * -3;
+    p.score = s;
+  });
+  players.sort((a,b)=>b.score-a.score);
+  log('--- Final Scores ---');
+  players.forEach(p=> log(`${p.name}: ${p.score}`));
+  log(`${players[0].name} wins!`);
+}
+
+function endGame(){ 
+  calculateScores(); 
+  render(); 
+  // Show winner popup instead of alert
+  setTimeout(() => {
+    showWinnerPopup();
+  }, 500);
+}
+</script>
+</body>
+</html>
